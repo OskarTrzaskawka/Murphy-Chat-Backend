@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # One image with every service. compose.yml picks the program to run.
 
-FROM rust:1.92.0-slim-trixie AS base
+FROM rust:1.100.1-slim-trixie AS base
 WORKDIR /src
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git make pkg-config libdav1d-dev libssl-dev \
