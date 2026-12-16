@@ -87,14 +87,22 @@ impl AMQP {
             connection,
         };
 
-        // Publishing to a missing exchange closes the channel, so make sure
-        // the account events exchange exists before anything is sent to it
+        // Publishing to a missing exchange closes the channel for good, so make
+        // sure they all exist, whichever service happens to start first
         let config = config().await;
+        let mut exchanges = vec![
+            (config.rabbit.default_exchange.clone(), ExchangeKind::Topic),
+            (config.pushd.exchange.clone(), ExchangeKind::Direct),
+        ];
         if let Some(exchange) = &config.api.entitlements.account_events_exchange {
-            this.account_event
+            exchanges.push((exchange.clone(), ExchangeKind::Topic));
+        }
+
+        for (exchange, kind) in exchanges {
+            this.publish_event
                 .exchange_declare(
-                    exchange.clone().into(),
-                    ExchangeKind::Topic,
+                    exchange.into(),
+                    kind,
                     ExchangeDeclareOptions {
                         durable: true,
                         ..Default::default()
@@ -102,7 +110,7 @@ impl AMQP {
                     FieldTable::default(),
                 )
                 .await
-                .expect("Failed to declare account events exchange");
+                .expect("Failed to declare exchange");
         }
 
         let _ = AMQP_INSTANCE.set(this.clone());
