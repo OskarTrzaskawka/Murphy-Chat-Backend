@@ -179,6 +179,7 @@ pub enum ErrorType {
     },
     NotElevated,
     NotPrivileged,
+    PremiumRequired,
     CannotGiveMissingPermissions,
     NotOwner,
     IsElevated,

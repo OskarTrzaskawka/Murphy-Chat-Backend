@@ -126,8 +126,12 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
     );
   }
 
-  /** Bring one linked account up to date */
-  async function sync(link) {
+  /** The strongest plan this Discord account pays for, asked from the bot */
+  async function paidPlan(discordId) {
+    // the owner and others who have Premium for good, see PREMIUM_FOREVER
+    if (config.forever?.includes(discordId))
+      return { plan: PLAN_RANK.at(-1), expiresAt: null };
+
     const { entries } = await call(
       `${config.murphyApi}/api/internal/pro/entitlements`,
       {
@@ -136,11 +140,15 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
           Authorization: `Bearer ${config.murphySecret}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ scope: "user", ids: [link.discordId] }),
+        body: JSON.stringify({ scope: "user", ids: [discordId] }),
       },
     );
+    return activePlan(entries, discordId, now());
+  }
 
-    const active = activePlan(entries, link.discordId, now());
+  /** Bring one linked account up to date */
+  async function sync(link) {
+    const active = await paidPlan(link.discordId);
     const since = active ? (link.since ?? now()) : null;
 
     if (active)

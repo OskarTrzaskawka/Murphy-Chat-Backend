@@ -80,6 +80,16 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub bot: Option<BotInformation>,
 
+        /// Badges earned by using the chat
+        #[cfg_attr(
+            feature = "serde",
+            serde(skip_serializing_if = "Vec::is_empty", default)
+        )]
+        pub awards: Vec<UserAward>,
+        /// Colours and effects, only present with Murphy Premium
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub look: Option<UserLook>,
+
         /// Current session user's relationship with this user
         pub relationship: RelationshipStatus,
         /// Whether this user is currently online
@@ -98,6 +108,7 @@ auto_derived!(
         ProfileBackground,
         DisplayName,
         Pronouns,
+        Look,
 
         /// Internal field, ignore this.
         Internal,
@@ -170,6 +181,43 @@ auto_derived!(
         /// Background visible on user's profile
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub background: Option<File>,
+    }
+
+    /// Badge that people earn by using the chat and that grows with them
+    pub struct UserAward {
+        /// What it is for
+        pub id: String,
+        /// How far it has grown, starting at 1
+        pub level: u32,
+    }
+
+    /// Colours and effects of a user
+    #[derive(Default)]
+    pub struct UserLook {
+        /// One or two colours, such as #ff6b5e
+        #[cfg_attr(
+            feature = "serde",
+            serde(skip_serializing_if = "Vec::is_empty", default)
+        )]
+        pub colours: Vec<String>,
+        /// Frame around the avatar
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub frame: Option<String>,
+        /// Effect on the name
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub name: Option<String>,
+        /// Font of the name
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub font: Option<String>,
+        /// Animation on the profile
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub effect: Option<String>,
+        /// Frame around the profile
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub border: Option<String>,
+        /// Background in lists of people
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub plate: Option<String>,
     }
 
     /// User badge bitfield
@@ -249,6 +297,9 @@ auto_derived!(
         /// This is applied as a partial.
         #[cfg_attr(feature = "validator", validate)]
         pub profile: Option<DataUserProfile>,
+        /// New colours and effects, needs Murphy Premium
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub look: Option<UserLook>,
 
         /// Bitfield of user badges
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]

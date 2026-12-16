@@ -936,6 +936,26 @@ impl Message {
         Ok(())
     }
 
+    /// Emoji from other servers are part of Murphy Premium
+    ///
+    /// Private channels have no emoji of their own, so there it is all of them.
+    pub async fn check_foreign_emojis(
+        db: &Database,
+        server_id: Option<&str>,
+        user: &User,
+        emoji_ids: &[String],
+    ) -> Result<()> {
+        if emoji_ids.is_empty() || user.bot.is_some() || user.has_premium().await {
+            return Ok(());
+        }
+
+        if Message::any_foreign_emoji(db, server_id.unwrap_or_default(), emoji_ids).await? {
+            return Err(create_error!(PremiumRequired));
+        }
+
+        Ok(())
+    }
+
     /// Check whether any of the given emoji IDs belong to a server other than `server_id`
     async fn any_foreign_emoji(
         db: &Database,
@@ -989,6 +1009,17 @@ impl Message {
                 .channel_ref()
                 .as_ref()
                 .and_then(|channel| channel.server().map(str::to_string));
+
+            // Everyone may join a reaction that is already there
+            if !self.reactions.contains_key(emoji) {
+                Message::check_foreign_emojis(
+                    db,
+                    server_id.as_deref(),
+                    user,
+                    &[emoji.to_string()],
+                )
+                .await?;
+            }
 
             if let Some(server_id) = server_id {
                 if Message::any_foreign_emoji(db, &server_id, &[emoji.to_string()]).await? {

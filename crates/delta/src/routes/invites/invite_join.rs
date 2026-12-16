@@ -1,4 +1,4 @@
-use murphy_database::{util::reference::Reference, Channel, Database, Invite, Member, User, AMQP};
+use murphy_database::{util::reference::Reference, Channel, Database, Invite, Member, User, UserStat, AMQP};
 use murphy_models::v0::{self, InviteJoinResponse};
 use murphy_result::{create_error, Result};
 use rocket::{serde::json::Json, State};
@@ -31,9 +31,19 @@ pub async fn join(
     }
 
     match &invite {
-        Invite::Server { server, .. } => {
+        Invite::Server {
+            server, creator, ..
+        } => {
             let server = db.fetch_server(server).await?;
             let (_, channels) = Member::create(db, &server, &user, None).await?;
+
+            // Each person counts for one inviter only, so joining again changes nothing
+            if !is_discoverable_server
+                && *creator != user.id
+                && db.set_invited_by(&user.id, creator).await.unwrap_or(false)
+            {
+                db.add_user_stat(creator, UserStat::Invited, 1).await.ok();
+            }
 
             Ok(Json(InviteJoinResponse::Server {
                 channels: channels.into_iter().map(|c| c.into()).collect(),

@@ -1,6 +1,6 @@
 use murphy_result::Result;
 
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
 
 #[cfg(feature = "mongodb")]
 mod mongodb;
@@ -60,6 +60,15 @@ pub trait AbstractUsers: Sync + Send {
     /// Returns the entitlement stored for this key after the call.
     async fn set_user_entitlement(&self, id: &str, entitlement: &Entitlement)
         -> Result<Entitlement>;
+
+    /// How many people have an account, bots don't count
+    async fn count_people(&self) -> Result<i64>;
+
+    /// Add to a number that badges are based on
+    async fn add_user_stat(&self, id: &str, stat: UserStat, amount: i64) -> Result<()>;
+
+    /// Remember whose invite brought somebody here, true if it is the first one
+    async fn set_invited_by(&self, id: &str, inviter: &str) -> Result<bool>;
 
     /// Delete a user by their id
     async fn delete_user(&self, id: &str) -> Result<()>;

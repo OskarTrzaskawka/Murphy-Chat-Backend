@@ -106,6 +106,13 @@ auto_derived_partial!(
         /// Entitlements granted by external issuers
         #[serde(skip_serializing_if = "Option::is_none", default)]
         pub entitlements: Option<Vec<Entitlement>>,
+
+        /// What the badges that people earn are based on
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub stats: Option<UserStats>,
+        /// Colours and effects
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub look: Option<UserLook>,
     },
     "PartialUser"
 );
@@ -120,10 +127,68 @@ auto_derived!(
         ProfileBackground,
         DisplayName,
         Pronouns,
+        Look,
 
         // internal fields
         Suspension,
         None,
+    }
+
+    /// What the badges that people earn are based on
+    #[derive(Default)]
+    #[serde(default)]
+    pub struct UserStats {
+        /// Their place among everyone who signed up, only kept for the first ones
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub number: Option<i64>,
+        /// Messages sent
+        pub messages: i64,
+        /// Minutes in voice channels
+        pub voice: i64,
+        /// Minutes of screen sharing
+        pub stream: i64,
+        /// People who joined their first server through this user's invite
+        pub invited: i64,
+        /// Most members that one of their servers had
+        pub members: i64,
+        /// Whose invite this user joined their first server with
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub invited_by: Option<String>,
+    }
+
+    /// Colours and effects of a user
+    #[derive(Default)]
+    #[serde(default)]
+    pub struct UserLook {
+        /// One or two colours, such as #ff6b5e
+        pub colours: Vec<String>,
+        /// Frame around the avatar
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub frame: Option<String>,
+        /// Effect on the name
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub name: Option<String>,
+        /// Font of the name
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub font: Option<String>,
+        /// Animation on the profile
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub effect: Option<String>,
+        /// Frame around the profile
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub border: Option<String>,
+        /// Background in lists of people
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub plate: Option<String>,
+    }
+
+    /// Number in `UserStats`
+    pub enum UserStat {
+        Messages,
+        Voice,
+        Stream,
+        Invited,
+        Members,
     }
 
     /// User's relationship with another user (or themselves)
@@ -262,7 +327,72 @@ impl Default for User {
             ratelimit_overrides: Default::default(),
             last_acknowledged_policy_change: Timestamp::UNIX_EPOCH,
             entitlements: Default::default(),
+            stats: Default::default(),
+            look: Default::default(),
         }
+    }
+}
+
+/// People who signed up after this many others get no place number
+const NUMBERED_PEOPLE: i64 = 10_000;
+
+/// How many of these steps have been reached
+fn level(value: i64, steps: &[i64]) -> u32 {
+    steps.iter().take_while(|&&step| value >= step).count() as u32
+}
+
+impl UserStat {
+    /// Name of the field
+    pub fn key(&self) -> &'static str {
+        match self {
+            UserStat::Messages => "messages",
+            UserStat::Voice => "voice",
+            UserStat::Stream => "stream",
+            UserStat::Invited => "invited",
+            UserStat::Members => "members",
+        }
+    }
+
+    /// Whether the highest number counts and not the sum
+    pub fn keeps_highest(&self) -> bool {
+        matches!(self, UserStat::Members)
+    }
+}
+
+impl UserLook {
+    const FRAMES: &'static [&'static str] = &[
+        "blossom", "wings", "crown", "cat", "halo", "flame", "frost", "neon",
+    ];
+    const NAMES: &'static [&'static str] =
+        &["solid", "gradient", "shine", "glow", "neon", "toon"];
+    const FONTS: &'static [&'static str] =
+        &["wide", "tech", "script", "comic", "classic", "pixel"];
+    const EFFECTS: &'static [&'static str] = &["snow", "embers", "stars", "petals", "rain"];
+    const BORDERS: &'static [&'static str] = &["vines", "frost", "gold", "circuit", "flames"];
+    const PLATES: &'static [&'static str] = &["aurora", "night", "sunset", "waves", "grid"];
+
+    /// Whether every part of this is something the apps can show
+    pub fn is_valid(&self) -> bool {
+        self.colours.len() <= 2
+            && self.colours.iter().all(|colour| {
+                colour.len() == 7
+                    && colour.starts_with('#')
+                    && colour[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            && [
+                (&self.frame, Self::FRAMES),
+                (&self.name, Self::NAMES),
+                (&self.font, Self::FONTS),
+                (&self.effect, Self::EFFECTS),
+                (&self.border, Self::BORDERS),
+                (&self.plate, Self::PLATES),
+            ]
+            .iter()
+            .all(|(chosen, known)| {
+                chosen
+                    .as_ref()
+                    .is_none_or(|chosen| known.contains(&chosen.as_str()))
+            })
     }
 }
 
@@ -294,8 +424,83 @@ impl User {
             user.apply_options(data);
         }
 
+        if user.bot.is_none() {
+            let number = db.count_people().await? + 1;
+            if number <= NUMBERED_PEOPLE {
+                user.stats.get_or_insert_with(Default::default).number = Some(number);
+            }
+        }
+
         db.insert_user(&user).await?;
         Ok(user)
+    }
+
+    /// Badges this user has earned, see `level` for how they grow
+    pub async fn awards(&self) -> Vec<v0::UserAward> {
+        if self.bot.is_some() || self.id == SYSTEM_USER_ID {
+            return vec![];
+        }
+
+        let stats = self.stats.clone().unwrap_or_default();
+        let now = Timestamp::now_utc();
+        let days = |since: Timestamp| now.duration_since(since).whole_days();
+
+        let age = Ulid::from_str(&self.id)
+            .map(|id| days(id.datetime().into()))
+            .unwrap_or_default();
+        let pioneer = stats
+            .number
+            .map(|number| 3 - level(number - 1, &[100, 1_000, NUMBERED_PEOPLE]))
+            .unwrap_or_default();
+        let premium = self
+            .active_entitlements()
+            .await
+            .into_iter()
+            .find(|entitlement| entitlement.key == EntitlementKey::UpcomingSubscription)
+            .map(|entitlement| level(days(entitlement.since), &[0, 90, 180, 365, 730, 1_095]))
+            .unwrap_or_default();
+
+        [
+            ("pioneer", pioneer),
+            ("premium", premium),
+            (
+                "age",
+                level(age, &[30, 182, 365, 730, 1_095, 1_460, 1_825, 2_555, 3_650]),
+            ),
+            (
+                "messages",
+                level(
+                    stats.messages,
+                    &[100, 1_000, 5_000, 10_000, 50_000, 100_000],
+                ),
+            ),
+            (
+                "voice",
+                level(stats.voice / 60, &[1, 10, 50, 100, 500, 1_000]),
+            ),
+            ("stream", level(stats.stream / 60, &[1, 10, 50, 100, 500])),
+            ("invited", level(stats.invited, &[1, 5, 10, 25, 50, 100])),
+            (
+                "community",
+                level(stats.members, &[10, 50, 100, 500, 1_000, 10_000]),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, level)| *level > 0)
+        .map(|(id, level)| v0::UserAward {
+            id: id.to_string(),
+            level,
+        })
+        .collect()
+    }
+
+    /// Colours and effects, which are part of Murphy Premium
+    pub async fn active_look(&self) -> Option<v0::UserLook> {
+        if self.look.is_some() && self.has_premium().await {
+            self.look.clone().map(Into::into)
+        } else {
+            None
+        }
     }
 
     /// Fetch the official system account, creating it if it doesn't exist yet
@@ -414,6 +619,15 @@ impl User {
     pub async fn has_premium(&self) -> bool {
         self.has_entitlement(EntitlementKey::UpcomingSubscription)
             .await
+    }
+
+    /// When Murphy Premium ends, if this user has it
+    pub async fn premium_until(&self) -> Option<Timestamp> {
+        self.active_entitlements()
+            .await
+            .into_iter()
+            .find(|entitlement| entitlement.key == EntitlementKey::UpcomingSubscription)
+            .map(|entitlement| entitlement.expires_at)
     }
 
     /// Check whether this user currently holds an entitlement
@@ -947,6 +1161,7 @@ impl User {
             }
             FieldsUser::DisplayName => self.display_name = None,
             FieldsUser::Pronouns => self.pronouns = None,
+            FieldsUser::Look => self.look = None,
             FieldsUser::Suspension => self.suspended_until = None,
             FieldsUser::None => {}
         }

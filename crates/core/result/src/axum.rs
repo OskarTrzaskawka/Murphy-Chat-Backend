@@ -69,6 +69,7 @@ impl IntoResponse for Error {
             ErrorType::MissingUserPermission { .. } => StatusCode::FORBIDDEN,
             ErrorType::NotElevated => StatusCode::FORBIDDEN,
             ErrorType::NotPrivileged => StatusCode::FORBIDDEN,
+            ErrorType::PremiumRequired => StatusCode::FORBIDDEN,
             ErrorType::CannotGiveMissingPermissions => StatusCode::FORBIDDEN,
             ErrorType::NotOwner => StatusCode::FORBIDDEN,
             ErrorType::IsElevated => StatusCode::FORBIDDEN,

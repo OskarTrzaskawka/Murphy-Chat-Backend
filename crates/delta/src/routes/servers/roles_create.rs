@@ -1,4 +1,3 @@
-use murphy_config::config;
 use murphy_database::{
     util::{permissions::DatabasePermissionQuery, reference::Reference},
     AuditLogEntryAction, Database, Role, User,
@@ -36,11 +35,9 @@ pub async fn create(
         .await
         .throw_if_lacking_channel_permission(ChannelPermission::ManageRole)?;
 
-    let config = config().await;
-    if server.roles.len() >= config.features.limits.global.server_roles {
-        return Err(create_error!(TooManyRoles {
-            max: config.features.limits.global.server_roles,
-        }));
+    let max = server.limits().await.server_roles;
+    if server.roles.len() >= max {
+        return Err(create_error!(TooManyRoles { max }));
     };
 
     let role = Role::create(db, &server, data.name).await?;

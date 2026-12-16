@@ -86,6 +86,10 @@ pub async fn edit(
         return Err(create_error!(InvalidOperation));
     }
 
+    if let Some(avatar) = &data.avatar {
+        File::check_animation(db, "avatars", avatar, user.has_premium().await).await?;
+    }
+
     if data.avatar.is_some() || data.remove.contains(&v0::FieldsMember::Avatar) {
         if user.id == member.id.user {
             permissions.throw_if_lacking_channel_permission(ChannelPermission::ChangeAvatar)?;

@@ -72,6 +72,7 @@ impl<'r> Responder<'r, 'static> for Error {
             ErrorType::MissingUserPermission { .. } => Status::Forbidden,
             ErrorType::NotElevated => Status::Forbidden,
             ErrorType::NotPrivileged => Status::Forbidden,
+            ErrorType::PremiumRequired => Status::Forbidden,
             ErrorType::CannotGiveMissingPermissions => Status::Forbidden,
             ErrorType::NotOwner => Status::Forbidden,
             ErrorType::IsElevated => Status::Forbidden,

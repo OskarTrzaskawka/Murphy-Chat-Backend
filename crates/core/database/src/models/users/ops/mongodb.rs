@@ -6,9 +6,11 @@ use murphy_result::Result;
 use crate::DocumentId;
 use crate::IntoDocumentPath;
 use crate::MongoDb;
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
 
 use super::AbstractUsers;
+
+use murphy_models::v0::SYSTEM_USER_ID;
 
 static COL: &str = "users";
 
@@ -305,6 +307,41 @@ impl AbstractUsers for MongoDb {
     }
 
     /// Set an entitlement on a user, replacing any entry with the same key
+    async fn count_people(&self) -> Result<i64> {
+        self.col::<User>(COL)
+            .count_documents(doc! {
+                "_id": { "$ne": SYSTEM_USER_ID },
+                "bot": { "$exists": false }
+            })
+            .await
+            .map(|count| count as i64)
+            .map_err(|_| create_database_error!("count_documents", COL))
+    }
+
+    /// Add to a number that badges are based on
+    async fn add_user_stat(&self, id: &str, stat: UserStat, amount: i64) -> Result<()> {
+        let field = format!("stats.{}", stat.key());
+        let operator = if stat.keeps_highest() { "$max" } else { "$inc" };
+        self.col::<User>(COL)
+            .update_one(doc! { "_id": id }, doc! { operator: { field: amount } })
+            .await
+            .map(|_| ())
+            .map_err(|_| create_database_error!("update_one", COL))
+    }
+
+    /// Remember whose invite brought somebody here, true if it is the first one
+    async fn set_invited_by(&self, id: &str, inviter: &str) -> Result<bool> {
+        self.col::<User>(COL)
+            .update_one(
+                doc! { "_id": id, "stats.invited_by": { "$exists": false } },
+                doc! { "$set": { "stats.invited_by": inviter } },
+            )
+            .await
+            .map(|result| result.modified_count > 0)
+            .map_err(|_| create_database_error!("update_one", COL))
+    }
+
+    /// Set an entitlement on a user, replacing any entry with the same key
     async fn set_user_entitlement(
         &self,
         id: &str,
@@ -402,6 +439,7 @@ impl IntoDocumentPath for FieldsUser {
             FieldsUser::StatusText => "status.text",
             FieldsUser::DisplayName => "display_name",
             FieldsUser::Pronouns => "pronouns",
+            FieldsUser::Look => "look",
             FieldsUser::Suspension => "suspended_until",
             FieldsUser::None => "none",
         })

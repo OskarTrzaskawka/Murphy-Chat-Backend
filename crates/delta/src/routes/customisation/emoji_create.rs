@@ -1,4 +1,3 @@
-use murphy_config::config;
 use murphy_database::{AuditLogEntryAction, Database, Emoji, File, User, util::permissions::DatabasePermissionQuery};
 use murphy_models::v0;
 use murphy_permissions::{calculate_server_permissions, ChannelPermission};
@@ -21,7 +20,6 @@ pub async fn create_emoji(
     emoji_id: String,
     data: Json<v0::DataCreateEmoji>,
 ) -> Result<Json<v0::Emoji>> {
-    let config = config().await;
 
     let data = data.into_inner();
     data.validate().map_err(|error| {
@@ -43,10 +41,18 @@ pub async fn create_emoji(
 
             // Check that we haven't hit the emoji limit
             let emojis = db.fetch_emoji_by_parent_id(&server.id).await?;
-            if emojis.len() >= config.features.limits.global.server_emoji {
-                return Err(create_error!(TooManyEmoji {
-                    max: config.features.limits.global.server_emoji,
-                }));
+            let limits = server.limits().await;
+            let max = if data.sticker {
+                limits.server_stickers
+            } else {
+                limits.server_emoji
+            };
+            let used = emojis
+                .iter()
+                .filter(|emoji| emoji.sticker == data.sticker)
+                .count();
+            if used >= max {
+                return Err(create_error!(TooManyEmoji { max }));
             }
         }
         v0::EmojiParent::Detached => return Err(create_error!(InvalidOperation)),
@@ -63,6 +69,7 @@ pub async fn create_emoji(
         name: data.name,
         animated: "image/gif" == &attachment.content_type,
         nsfw: data.nsfw,
+        sticker: data.sticker,
     };
 
     // Save emoji

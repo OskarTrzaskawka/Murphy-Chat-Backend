@@ -541,9 +541,10 @@ async fn fetch_preview(
         _ => false,
     };
 
-    // Only process image files and don't process GIFs if not avatar or icon
+    // Only process image files. Moving pictures are left as they are, except where
+    // a still one is needed too, for example after Premium ends
     if !matches!(hash.metadata, Metadata::Image { .. })
-        || (is_animated && !matches!(tag, Tag::avatars | Tag::icons))
+        || (is_animated && !matches!(tag, Tag::avatars | Tag::icons | Tag::backgrounds | Tag::banners))
     {
         return Ok(
             Redirect::permanent(&format!("/{tag_str}/{file_id}/{}", file.filename)).into_response(),

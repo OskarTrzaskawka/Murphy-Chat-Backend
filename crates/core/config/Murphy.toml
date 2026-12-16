@@ -294,6 +294,7 @@ message_embeds = 5
 message_replies = 5
 message_reactions = 20
 server_emoji = 100
+server_stickers = 15
 server_roles = 200
 server_channels = 200
 
@@ -401,7 +402,7 @@ message_attachments = 10
 servers = 200
 voice_quality = 16000
 video = true
-video_resolution = [1920, 1080]
+video_resolution = [2560, 1440]
 video_aspect_ratio = [0.3, 10]
 
 [features.limits.premium.file_upload_size_limit]
@@ -411,6 +412,13 @@ backgrounds = 10_000_000
 icons = 5_000_000
 banners = 10_000_000
 emojis = 500_000
+
+[features.limits.premium_server]
+# Servers whose owner has Murphy Premium, instead of the numbers in global
+server_emoji = 250
+server_stickers = 60
+server_roles = 250
+server_channels = 300
 
 [features.advanced]
 # The max amount of messages the rabbitmq provider/db mention adder job will delay for before forcing handling of a channel.

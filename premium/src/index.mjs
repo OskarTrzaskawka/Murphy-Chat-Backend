@@ -24,6 +24,8 @@ const { server, syncAll } = createBridge({
     murphySecret: need("PRO_SERVICE_API_KEY", 32),
     discordId: need("DISCORD_CLIENT_ID"),
     discordSecret: need("DISCORD_CLIENT_SECRET"),
+    // Discord ids with Premium for good, separated by commas
+    forever: (process.env.PREMIUM_FOREVER ?? "").split(/[\s,]+/).filter(Boolean),
   },
 });
 

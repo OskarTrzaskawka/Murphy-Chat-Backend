@@ -1,5 +1,5 @@
 use murphy_database::FieldsUser;
-use murphy_database::{util::reference::Reference, Database, File, PartialUser, User};
+use murphy_database::{util::reference::Reference, Database, File, PartialUser, User, UserLook};
 use murphy_models::v0;
 use murphy_result::{create_error, Result};
 use rocket::serde::json::Json;
@@ -29,6 +29,23 @@ pub async fn edit(
         return Err(create_error!(NotPrivileged));
     }
 
+    // Checked against whoever sends this, so it covers the bots they own
+    if let Some(avatar) = &data.avatar {
+        File::check_animation(db, "avatars", avatar, user.has_premium().await).await?;
+    }
+    if let Some(background) = data.profile.as_ref().and_then(|p| p.background.as_ref()) {
+        File::check_animation(db, "backgrounds", background, user.has_premium().await).await?;
+    }
+
+    if let Some(look) = &data.look {
+        if !user.has_premium().await {
+            return Err(create_error!(PremiumRequired));
+        }
+        if !UserLook::from(look.clone()).is_valid() {
+            return Err(create_error!(InvalidProperty));
+        }
+    }
+
     // If we want to edit a different user than self, ensure we have
     // permissions and subsequently replace the user in question
     if target.id != "@me" && target.id != user.id {
@@ -51,6 +68,7 @@ pub async fn edit(
         && data.pronouns.is_none()
         && data.status.is_none()
         && data.profile.is_none()
+        && data.look.is_none()
         && data.avatar.is_none()
         && data.badges.is_none()
         && data.flags.is_none()
@@ -84,6 +102,7 @@ pub async fn edit(
         pronouns: data.pronouns,
         badges: data.badges,
         flags: data.flags,
+        look: data.look.map(Into::into),
         ..Default::default()
     };
 
@@ -129,4 +148,136 @@ pub async fn edit(
     .await?;
 
     Ok(Json(user.into_self(false).await))
+}
+
+#[cfg(test)]
+mod test {
+    use crate::{rocket, util::test::TestHarness};
+    use iso8601_timestamp::Timestamp;
+    use murphy_database::{FileHash, Metadata};
+    use murphy_models::v0;
+    use rocket::http::{Header, Status};
+
+    #[rocket::async_test]
+    async fn moving_avatar_needs_premium() {
+        let harness = TestHarness::new().await;
+        let (_, session, user) = harness.new_user().await;
+
+        for (name, animated) in [("still", false), ("moving", true)] {
+            let hash = FileHash {
+                id: format!("{name}-{}", user.id),
+                processed_hash: format!("{name}-{}", user.id),
+                created_at: Timestamp::now_utc(),
+                bucket_id: "bucket".into(),
+                path: name.into(),
+                iv: "".into(),
+                metadata: Metadata::Image {
+                    width: 1,
+                    height: 1,
+                    thumbhash: None,
+                    animated: Some(animated),
+                },
+                content_type: "image/gif".into(),
+                size: 1,
+            };
+            harness.db.insert_attachment_hash(&hash).await.unwrap();
+            harness
+                .db
+                .insert_attachment(&hash.into_file(
+                    format!("{name}-{}", user.id),
+                    "avatars".into(),
+                    "a.gif".into(),
+                    user.id.clone(),
+                ))
+                .await
+                .unwrap();
+        }
+
+        let set = |name: &str| {
+            harness
+                .client
+                .patch("/users/@me")
+                .header(Header::new("X-Session-Token", session.token.clone()))
+                .json(&json!({ "avatar": format!("{name}-{}", user.id) }))
+                .dispatch()
+        };
+
+        assert_eq!(set("moving").await.status(), Status::Forbidden);
+        assert_eq!(set("still").await.status(), Status::Ok);
+
+        let now = Timestamp::now_utc();
+        let granted = harness
+            .client
+            .put(format!(
+                "/internal/users/{}/entitlements/{}",
+                user.id,
+                v0::EntitlementKey::UpcomingSubscription.id()
+            ))
+            .header(Header::new(
+                "Authorization",
+                "Bearer test-entitlements-secret",
+            ))
+            .json(&json!({
+                "expires_at": now + std::time::Duration::from_secs(3600),
+                "revision": 1,
+                "since": now,
+            }))
+            .dispatch()
+            .await;
+        assert_eq!(granted.status(), Status::Ok);
+        assert_eq!(set("moving").await.status(), Status::Ok);
+    }
+
+    #[rocket::async_test]
+    async fn look_needs_premium_and_is_checked() {
+        let harness = TestHarness::new().await;
+        let (_, session, user) = harness.new_user().await;
+        let set = |look: serde_json::Value| {
+            harness
+                .client
+                .patch("/users/@me")
+                .header(Header::new("X-Session-Token", session.token.clone()))
+                .json(&json!({ "look": look }))
+                .dispatch()
+        };
+        let look = json!({ "colours": ["#ff6b5e", "#5e8bff"], "frame": "neon", "name": "shine", "font": "pixel", "effect": "snow", "border": "vines", "plate": "night" });
+
+        assert_eq!(set(look.clone()).await.status(), Status::Forbidden);
+
+        let now = Timestamp::now_utc();
+        harness
+            .client
+            .put(format!(
+                "/internal/users/{}/entitlements/{}",
+                user.id,
+                v0::EntitlementKey::UpcomingSubscription.id()
+            ))
+            .header(Header::new(
+                "Authorization",
+                "Bearer test-entitlements-secret",
+            ))
+            .json(&json!({
+                "expires_at": now + std::time::Duration::from_secs(3600),
+                "revision": 1,
+                "since": now,
+            }))
+            .dispatch()
+            .await;
+
+        let response = set(look).await;
+        assert_eq!(response.status(), Status::Ok);
+        let edited: v0::User = response.into_json().await.unwrap();
+        assert_eq!(edited.look.unwrap().frame.as_deref(), Some("neon"));
+        assert!(edited.awards.iter().any(|award| award.id == "premium"));
+        assert!(edited.awards.iter().any(|award| award.id == "pioneer"));
+
+        for bad in [
+            json!({ "frame": "</style>" }),
+            json!({ "plate": "unknown" }),
+            json!({ "colours": ["red"] }),
+            json!({ "colours": ["#000000", "#000000", "#000000"] }),
+        ] {
+            assert_ne!(set(bad).await.status(), Status::Ok);
+        }
+    }
 }

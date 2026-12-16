@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+use iso8601_timestamp::{Duration, Timestamp};
+use murphy_config::{config, ServerLimits};
 use redis_kiss::{
     get_connection,
     redis::{SetExpiry, SetOptions},
@@ -66,6 +68,10 @@ auto_derived_partial!(
         /// Whether this server should be publicly discoverable
         #[serde(skip_serializing_if = "crate::if_false", default)]
         pub discoverable: bool,
+
+        /// Until when the owner shares their Murphy Premium with this server
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub premium_until: Option<Timestamp>,
     },
     "PartialServer"
 );
@@ -150,6 +156,58 @@ auto_derived!(
 
 #[allow(clippy::disallowed_methods)]
 impl Server {
+    /// Whether the owner shares Murphy Premium with this server right now
+    pub fn has_premium(&self) -> bool {
+        self.premium_until
+            .is_some_and(|until| until > Timestamp::now_utc())
+    }
+
+    /// How much this server may hold
+    pub async fn limits(&self) -> ServerLimits {
+        let limits = config().await.features.limits;
+        if self.has_premium() {
+            limits.premium_server
+        } else {
+            ServerLimits {
+                server_emoji: limits.global.server_emoji,
+                server_stickers: limits.global.server_stickers,
+                server_roles: limits.global.server_roles,
+                server_channels: limits.global.server_channels,
+            }
+        }
+    }
+
+    /// Bring all servers of an owner in line with their Premium
+    ///
+    /// Premium is renewed all the time, so servers are only written to when
+    /// something changes for them or when their own date is getting old.
+    pub async fn sync_premium(db: &Database, owner: &User) -> Result<()> {
+        let until = owner.premium_until().await;
+        for mut server in db.fetch_owned_servers(&owner.id).await? {
+            let outdated = match (server.premium_until, until) {
+                (Some(old), Some(new)) if server.has_premium() => {
+                    new < old || new.duration_since(old) > Duration::hours(12)
+                }
+                (_, new) => new.is_some() || server.has_premium(),
+            };
+
+            if outdated {
+                server
+                    .update(
+                        db,
+                        PartialServer {
+                            premium_until: Some(until.unwrap_or_else(Timestamp::now_utc)),
+                            ..Default::default()
+                        },
+                        vec![],
+                    )
+                    .await?;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Create a server
     pub async fn create(
         db: &Database,
@@ -174,6 +232,7 @@ impl Server {
             icon: None,
             roles: HashMap::new(),
             system_messages: None,
+            premium_until: owner.premium_until().await,
         };
 
         let channels: Vec<Channel> = if create_default_channels {

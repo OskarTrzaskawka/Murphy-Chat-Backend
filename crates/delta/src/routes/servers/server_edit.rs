@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use iso8601_timestamp::Timestamp;
 use murphy_database::{
     util::{permissions::DatabasePermissionQuery, reference::Reference},
     AuditLogEntryAction, Database, FieldsServer, File, PartialServer, User, ValidatedTicket,
@@ -83,6 +84,14 @@ pub async fn edit(
     // Changing categories requires manage channel
     if data.categories.is_some() {
         permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+    }
+
+    // It depends on the owner, whoever of the staff makes the change
+    if let Some(icon) = &data.icon {
+        File::check_animation(db, "icons", icon, server.has_premium()).await?;
+    }
+    if let Some(banner) = &data.banner {
+        File::check_animation(db, "banners", banner, server.has_premium()).await?;
     }
 
     let v0::DataEditServer {
@@ -177,6 +186,14 @@ pub async fn edit(
 
         server.owner = owner;
         partial.owner = Some(server.owner.clone());
+
+        // Premium belongs to the owner, so the server now gets theirs or none
+        partial.premium_until = Some(
+            owner_user
+                .premium_until()
+                .await
+                .unwrap_or_else(Timestamp::now_utc),
+        );
     }
 
     let remove = remove
@@ -190,7 +207,10 @@ pub async fn edit(
 
     AuditLogEntryAction::ServerEdit {
         before,
-        after: partial,
+        after: PartialServer {
+            premium_until: None,
+            ..partial
+        },
     }
     .insert(db, server.id.clone(), reason, user.id, None)
     .await;

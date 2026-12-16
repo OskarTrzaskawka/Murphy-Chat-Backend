@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use futures::{FutureExt, StreamExt};
+use iso8601_timestamp::Timestamp;
 use rand::Rng;
 use redis_kiss::redis::aio::PubSub;
 use murphy_database::util::email::normalise_email;
 use murphy_database::util::password::hash_password;
 use murphy_database::{
-    AMQP, Bot, Channel, Database, Emoji, EmojiParent, Member, Message, PartialRole, Server, User,
+    AMQP, Bot, Channel, Database, Emoji, EmojiParent, Entitlement, Member, Message, PartialRole, Server, User,
     events::client::EventV1,
 };
 use murphy_database::{Account, EmailVerification, Session};
@@ -231,6 +232,25 @@ impl TestHarness {
         (bot, bot_user)
     }
 
+    /// Give somebody Murphy Premium for an hour
+    pub async fn give_premium(&self, user: &User) {
+        let now = Timestamp::now_utc();
+        self.db
+            .set_user_entitlement(
+                &user.id,
+                &Entitlement {
+                    key: v0::EntitlementKey::UpcomingSubscription,
+                    expires_at: now + std::time::Duration::from_secs(3600),
+                    revision: 1,
+                    source: "test".to_string(),
+                    since: now,
+                    updated_at: now,
+                },
+            )
+            .await
+            .expect("Failed to give Premium");
+    }
+
     pub async fn new_emoji(&self, server: &Server, creator: &User) -> Emoji {
         let emoji = Emoji {
             id: Ulid::new().to_string(),
@@ -241,6 +261,7 @@ impl TestHarness {
             name: "test_emoji".to_string(),
             animated: false,
             nsfw: false,
+            sticker: false,
         };
 
         emoji.create(&self.db).await.expect("Failed to create emoji");

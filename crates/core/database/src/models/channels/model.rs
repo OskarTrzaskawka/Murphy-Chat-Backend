@@ -194,11 +194,9 @@ impl Channel {
         data: v0::DataCreateServerChannel,
         update_server: bool,
     ) -> Result<Channel> {
-        let config = config().await;
-        if server.channels.len() > config.features.limits.global.server_channels {
-            return Err(create_error!(TooManyChannels {
-                max: config.features.limits.global.server_channels,
-            }));
+        let max = server.limits().await.server_channels;
+        if server.channels.len() > max {
+            return Err(create_error!(TooManyChannels { max }));
         };
 
         let id = ulid::Ulid::new().to_string();

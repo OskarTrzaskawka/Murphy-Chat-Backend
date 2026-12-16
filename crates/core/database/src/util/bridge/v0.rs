@@ -402,6 +402,35 @@ impl From<crate::Emoji> for Emoji {
             name: value.name,
             animated: value.animated,
             nsfw: value.nsfw,
+            sticker: value.sticker,
+        }
+    }
+}
+
+impl From<crate::UserLook> for UserLook {
+    fn from(value: crate::UserLook) -> Self {
+        UserLook {
+            colours: value.colours,
+            frame: value.frame,
+            name: value.name,
+            font: value.font,
+            effect: value.effect,
+            border: value.border,
+            plate: value.plate,
+        }
+    }
+}
+
+impl From<UserLook> for crate::UserLook {
+    fn from(value: UserLook) -> Self {
+        crate::UserLook {
+            colours: value.colours,
+            frame: value.frame,
+            name: value.name,
+            font: value.font,
+            effect: value.effect,
+            border: value.border,
+            plate: value.plate,
         }
     }
 }
@@ -876,6 +905,7 @@ impl crate::Server {
             nsfw: self.nsfw,
             analytics: self.analytics,
             discoverable: self.discoverable,
+            premium_until: self.premium_until,
             approximate_member_count,
         }
     }
@@ -905,6 +935,7 @@ impl From<Server> for crate::Server {
             nsfw: value.nsfw,
             analytics: value.analytics,
             discoverable: value.discoverable,
+            premium_until: value.premium_until,
         }
     }
 }
@@ -931,6 +962,7 @@ impl From<crate::PartialServer> for PartialServer {
             nsfw: value.nsfw,
             analytics: value.analytics,
             discoverable: value.discoverable,
+            premium_until: value.premium_until,
             approximate_member_count: None,
         }
     }
@@ -958,6 +990,7 @@ impl From<PartialServer> for crate::PartialServer {
             nsfw: value.nsfw,
             analytics: value.analytics,
             discoverable: value.discoverable,
+            premium_until: value.premium_until,
         }
     }
 }
@@ -1140,6 +1173,7 @@ impl crate::User {
         };
 
         let badges = self.get_badges().await;
+        let (awards, look) = (self.awards().await, self.active_look().await);
 
         User {
             username: self.username,
@@ -1178,6 +1212,8 @@ impl crate::User {
             flags: self.flags.unwrap_or_default() as u32,
             privileged: self.privileged,
             bot: self.bot.map(|bot| bot.into()),
+            awards,
+            look,
             relationship,
             id: self.id,
         }
@@ -1215,6 +1251,7 @@ impl crate::User {
         };
 
         let badges = self.get_badges().await;
+        let (awards, look) = (self.awards().await, self.active_look().await);
 
         User {
             username: self.username,
@@ -1241,6 +1278,8 @@ impl crate::User {
             flags: self.flags.unwrap_or_default() as u32,
             privileged: self.privileged,
             bot: self.bot.map(|bot| bot.into()),
+            awards,
+            look,
             relationship,
             id: self.id,
         }
@@ -1249,6 +1288,7 @@ impl crate::User {
     /// Convert user object into user model without presence information
     pub async fn into_known_static(self, is_online: bool) -> User {
         let badges = self.get_badges().await;
+        let (awards, look) = (self.awards().await, self.active_look().await);
 
         User {
             username: self.username,
@@ -1270,6 +1310,8 @@ impl crate::User {
             flags: self.flags.unwrap_or_default() as u32,
             privileged: self.privileged,
             bot: self.bot.map(|bot| bot.into()),
+            awards,
+            look,
             relationship: RelationshipStatus::None, // events client will populate this from cache
             id: self.id,
         }
@@ -1277,6 +1319,7 @@ impl crate::User {
 
     pub async fn into_self(self, force_online: bool) -> User {
         let badges = self.get_badges().await;
+        let (awards, look) = (self.awards().await, self.active_look().await);
 
         User {
             username: self.username,
@@ -1306,6 +1349,8 @@ impl crate::User {
             flags: self.flags.unwrap_or_default() as u32,
             privileged: self.privileged,
             bot: self.bot.map(|bot| bot.into()),
+            awards,
+            look,
             relationship: RelationshipStatus::User,
             id: self.id,
         }
@@ -1339,6 +1384,8 @@ impl From<User> for crate::User {
             suspended_until: None,
             last_acknowledged_policy_change: Timestamp::UNIX_EPOCH,
             entitlements: None,
+            stats: None,
+            look: value.look.map(Into::into),
         }
     }
 }
@@ -1362,6 +1409,8 @@ impl From<crate::PartialUser> for PartialUser {
             flags: value.flags.map(|flags| flags as u32),
             privileged: value.privileged,
             bot: value.bot.map(|bot| bot.into()),
+            awards: None,
+            look: value.look.map(Into::into),
             relationship: None,
             online: None,
             id: value.id,
@@ -1379,6 +1428,7 @@ impl From<FieldsUser> for crate::FieldsUser {
             FieldsUser::StatusText => crate::FieldsUser::StatusText,
             FieldsUser::DisplayName => crate::FieldsUser::DisplayName,
             FieldsUser::Pronouns => crate::FieldsUser::Pronouns,
+            FieldsUser::Look => crate::FieldsUser::Look,
 
             FieldsUser::Internal => crate::FieldsUser::None,
         }
@@ -1395,6 +1445,7 @@ impl From<crate::FieldsUser> for FieldsUser {
             crate::FieldsUser::StatusText => FieldsUser::StatusText,
             crate::FieldsUser::DisplayName => FieldsUser::DisplayName,
             crate::FieldsUser::Pronouns => FieldsUser::Pronouns,
+            crate::FieldsUser::Look => FieldsUser::Look,
 
             crate::FieldsUser::Suspension => FieldsUser::Internal,
             crate::FieldsUser::None => FieldsUser::Internal,

@@ -1,6 +1,7 @@
+use murphy_models::v0::SYSTEM_USER_ID;
 use murphy_result::Result;
 
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
 use crate::{ReferenceDb, Relationship};
 
 use super::AbstractUsers;
@@ -146,6 +147,45 @@ impl AbstractUsers for ReferenceDb {
         }
 
         Ok(())
+    }
+
+    /// Set an entitlement on a user, replacing any entry with the same key
+    async fn count_people(&self) -> Result<i64> {
+        let users = self.users.lock().await;
+        Ok(users
+            .values()
+            .filter(|user| user.bot.is_none() && user.id != SYSTEM_USER_ID)
+            .count() as i64)
+    }
+
+    /// Add to a number that badges are based on
+    async fn add_user_stat(&self, id: &str, stat: UserStat, amount: i64) -> Result<()> {
+        let mut users = self.users.lock().await;
+        if let Some(user) = users.get_mut(id) {
+            let stats = user.stats.get_or_insert_with(Default::default);
+            match stat {
+                UserStat::Messages => stats.messages += amount,
+                UserStat::Voice => stats.voice += amount,
+                UserStat::Stream => stats.stream += amount,
+                UserStat::Invited => stats.invited += amount,
+                UserStat::Members => stats.members = stats.members.max(amount),
+            }
+        }
+        Ok(())
+    }
+
+    /// Remember whose invite brought somebody here, true if it is the first one
+    async fn set_invited_by(&self, id: &str, inviter: &str) -> Result<bool> {
+        let mut users = self.users.lock().await;
+        let Some(user) = users.get_mut(id) else {
+            return Ok(false);
+        };
+        let stats = user.stats.get_or_insert_with(Default::default);
+        if stats.invited_by.is_some() {
+            return Ok(false);
+        }
+        stats.invited_by = Some(inviter.to_string());
+        Ok(true)
     }
 
     /// Set an entitlement on a user, replacing any entry with the same key

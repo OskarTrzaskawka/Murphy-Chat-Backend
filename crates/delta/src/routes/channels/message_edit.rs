@@ -49,6 +49,7 @@ pub async fn edit(
     .into_iter()
     .collect();
     Message::validate_external_emojis(db, &channel, &permissions, &emoji_ids).await?;
+    Message::check_foreign_emojis(db, channel.server(), &user, &emoji_ids).await?;
 
     let mut message = msg.as_message_in_channel(db, channel.id()).await?;
     if message.author != user.id {
@@ -123,6 +124,7 @@ mod test {
         let emoji = harness.new_emoji(&other_server, &owner).await;
 
         let (_, session, user) = harness.new_user().await;
+        harness.give_premium(&user).await;
         Member::create(&harness.db, &server, &user, Some(channels))
             .await
             .expect("Failed to create member");

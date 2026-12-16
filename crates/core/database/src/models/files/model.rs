@@ -1,7 +1,7 @@
 use crate::{Database, FileHash, Metadata};
 
 use iso8601_timestamp::Timestamp;
-use murphy_result::Result;
+use murphy_result::{create_error, Result};
 
 auto_derived_partial!(
     /// File
@@ -87,6 +87,31 @@ impl File {
     /// Get the hash entry for this file
     pub async fn as_hash(&self, db: &Database) -> Result<FileHash> {
         db.fetch_attachment_hash(self.hash.as_ref().unwrap()).await
+    }
+
+    /// Moving avatars, icons and banners are part of Murphy Premium
+    pub async fn check_animation(
+        db: &Database,
+        tag: &str,
+        id: &str,
+        has_premium: bool,
+    ) -> Result<()> {
+        if has_premium {
+            return Ok(());
+        }
+
+        let hash = db.fetch_attachment(tag, id).await?.as_hash(db).await?;
+        if matches!(
+            hash.metadata,
+            Metadata::Image {
+                animated: Some(true),
+                ..
+            }
+        ) {
+            return Err(create_error!(PremiumRequired));
+        }
+
+        Ok(())
     }
 
     /// Use a file for a message attachment

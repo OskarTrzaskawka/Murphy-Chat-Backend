@@ -4,7 +4,7 @@ use murphy_result::{create_error, Result};
 
 use crate::{
     events::client::EventV1, util::permissions::DatabasePermissionQuery, Channel, Database, File,
-    Server, SystemMessage, User,
+    Server, SystemMessage, User, UserStat,
 };
 
 fn default_true() -> bool {
@@ -200,6 +200,14 @@ impl Member {
             .send_without_notifications(db, None, None, false, false)
             .await
             .ok();
+        }
+
+        // The owner's badge for a growing server
+        let count = server.get_approximate_member_count(db).await as i64;
+        if count >= 10 {
+            db.add_user_stat(&server.owner, UserStat::Members, count)
+                .await
+                .ok();
         }
 
         Ok((member, channels))

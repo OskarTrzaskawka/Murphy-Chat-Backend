@@ -1,5 +1,6 @@
 use super::{Channel, File, RE_COLOUR};
 
+use iso8601_timestamp::Timestamp;
 use murphy_permissions::{Override, OverrideField};
 use std::collections::HashMap;
 
@@ -78,6 +79,10 @@ auto_derived_partial!(
             serde(skip_serializing_if = "crate::if_false", default)
         )]
         pub discoverable: bool,
+
+        /// Until when the owner shares their Murphy Premium with this server
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub premium_until: Option<Timestamp>,
 
         /// Approximate amount of members in the server
         pub approximate_member_count: usize,

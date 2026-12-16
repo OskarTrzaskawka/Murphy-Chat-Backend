@@ -74,6 +74,21 @@ pub struct LimitsConfig {
     pub default: UserLimits,
     /// Limits with Murphy Premium
     pub premium: UserLimits,
+    /// Limits of servers whose owner has Murphy Premium
+    pub premium_server: ServerLimits,
+}
+
+/// # Server limits
+#[derive(Serialize, JsonSchema, Debug)]
+pub struct ServerLimits {
+    /// max server emoji
+    server_emoji: i64,
+    /// max server stickers
+    server_stickers: i64,
+    /// max server roles
+    server_roles: i64,
+    /// max server channels
+    server_channels: i64,
 }
 
 /// # Legal links
@@ -100,6 +115,8 @@ pub struct GlobalLimits {
     message_reactions: i64,
     /// max server emoji
     server_emoji: i64,
+    /// max server stickers
+    server_stickers: i64,
     /// max server roles
     server_roles: i64,
     /// max server channels
@@ -229,6 +246,7 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
                     message_replies: config.features.limits.global.message_replies as i64,
                     message_reactions: config.features.limits.global.message_reactions as i64,
                     server_emoji: config.features.limits.global.server_emoji as i64,
+                    server_stickers: config.features.limits.global.server_stickers as i64,
                     server_roles: config.features.limits.global.server_roles as i64,
                     server_channels: config.features.limits.global.server_channels as i64,
                     body_limit_size: config.features.limits.global.body_limit_size as i64,
@@ -243,6 +261,12 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
                 new_user: UserLimits::from_feature_limits(config.features.limits.new_user),
                 default: UserLimits::from_feature_limits(config.features.limits.default),
                 premium: UserLimits::from_feature_limits(config.features.limits.premium),
+                premium_server: ServerLimits {
+                    server_emoji: config.features.limits.premium_server.server_emoji as i64,
+                    server_stickers: config.features.limits.premium_server.server_stickers as i64,
+                    server_roles: config.features.limits.premium_server.server_roles as i64,
+                    server_channels: config.features.limits.premium_server.server_channels as i64,
+                },
             },
             legal_links: LegalLinks {
                 terms_of_service: config.features.legal_links.terms_of_service,

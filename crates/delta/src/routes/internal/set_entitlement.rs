@@ -1,5 +1,5 @@
 use murphy_database::{
-    Database, Entitlement, events::client::EventV1, iso8601_timestamp::Timestamp,
+    Database, Entitlement, Server, events::client::EventV1, iso8601_timestamp::Timestamp,
 };
 use murphy_models::v0;
 use murphy_result::{ErrorType, Result, create_error};
@@ -68,6 +68,11 @@ pub async fn set_entitlement(
         }
         .p(user_id.to_string())
         .await;
+
+        // the next renewal tries again, so this must not fail the request
+        if let Err(error) = Server::sync_premium(db, &user).await {
+            warn!("Could not share Premium with the servers of {user_id}: {error:?}");
+        }
     }
 
     Ok(Json(stored.into()))
@@ -79,7 +84,7 @@ mod test {
     use murphy_models::v0;
     use rocket::http::{ContentType, Header, Status};
 
-    use murphy_database::events::client::EventV1;
+    use murphy_database::{MFATicket, Member, events::client::EventV1};
 
     use crate::{
         rocket,
@@ -308,5 +313,58 @@ mod test {
         assert_eq!(entitlements.len(), 1);
         assert_eq!(entitlements[0].key, v0::EntitlementKey::UpcomingSubscription);
         assert_eq!(entitlements[0].revision, 1);
+    }
+
+    #[rocket::async_test]
+    async fn servers_share_the_premium_of_their_owner() {
+        let harness = TestHarness::new().await;
+        let (account, session, owner) = harness.new_user().await;
+        let (_, _, friend) = harness.new_user().await;
+        let (server, _) = harness.new_server(&owner).await;
+        Member::create(&harness.db, &server, &friend, None)
+            .await
+            .unwrap();
+        assert!(!server.has_premium());
+        let free = server.limits().await.server_emoji;
+
+        let grant = |expires_at, revision| {
+            harness
+                .client
+                .put(route(&owner.id))
+                .header(Header::new("Authorization", format!("Bearer {SECRET}")))
+                .json(&body(expires_at, revision))
+                .dispatch()
+        };
+
+        grant(in_days(2), 1).await;
+        let shared = harness.db.fetch_server(&server.id).await.unwrap();
+        assert!(shared.has_premium());
+        assert!(shared.limits().await.server_emoji > free);
+
+        // it ends for the server when it ends for the owner, and comes back
+        grant(in_days(-1), 2).await;
+        assert!(!harness.db.fetch_server(&server.id).await.unwrap().has_premium());
+        grant(in_days(2), 3).await;
+        assert!(harness.db.fetch_server(&server.id).await.unwrap().has_premium());
+
+        // a new owner without Premium brings none
+        let ticket = MFATicket::new(account.id.to_string(), true);
+        ticket.save(&harness.db).await.unwrap();
+        let response = harness
+            .client
+            .patch(format!("/servers/{}", server.id))
+            .header(Header::new("X-Session-Token", session.token.clone()))
+            .header(Header::new("X-MFA-Ticket", ticket.token))
+            .json(&json!({ "owner": friend.id }))
+            .dispatch()
+            .await;
+        assert_eq!(response.status(), Status::Ok);
+        let given = harness.db.fetch_server(&server.id).await.unwrap();
+        assert_eq!(given.owner, friend.id);
+        assert!(!given.has_premium());
+
+        // and the old owner's renewals don't reach it any more
+        grant(in_days(3), 4).await;
+        assert!(!harness.db.fetch_server(&server.id).await.unwrap().has_premium());
     }
 }

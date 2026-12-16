@@ -61,7 +61,7 @@ async function setup(options = {}) {
     store,
     fetch,
     now: () => world.clock,
-    config: { publicUrl: "http://localhost", chatApi: "http://chat", chatSecret: "chat-secret", murphyApi: "http://murphy", murphySecret: "murphy-secret", discordId: "1", discordSecret: "2" },
+    config: { publicUrl: "http://localhost", chatApi: "http://chat", chatSecret: "chat-secret", murphyApi: "http://murphy", murphySecret: "murphy-secret", forever: world.forever, discordId: "1", discordSecret: "2" },
   });
   bridge.server.listen(0, "127.0.0.1");
   await once(bridge.server, "listening");
@@ -265,6 +265,15 @@ test("a deleted chat account is replaced with a new one", async () => {
   t.store.save({ chatId: KUBA, discordId: DISCORD, discordName: "Ola" });
   await t.login();
   assert.equal(t.store.byDiscord(DISCORD).chatId, OLA);
+  t.stop();
+});
+
+test("people on the list have Premium without paying, even when the bot is down", async () => {
+  const t = await setup({ person, botDown: true, forever: [DISCORD] });
+  await t.login();
+  assert.equal(t.world.grants.length, 1);
+  assert.equal(t.store.byChat(OLA).plan, "supporter");
+  assert.equal(t.store.byChat(OLA).expiresAt, null);
   t.stop();
 });
 

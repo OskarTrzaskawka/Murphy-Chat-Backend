@@ -413,6 +413,7 @@ pub struct GlobalLimits {
     pub message_replies: usize,
     pub message_reactions: usize,
     pub server_emoji: usize,
+    pub server_stickers: usize,
     pub server_roles: usize,
     pub server_channels: usize,
 
@@ -425,6 +426,15 @@ pub struct GlobalLimits {
     pub max_invite_duration_days: usize,
 
     pub all_messages_notifications_max_server_size: usize,
+}
+
+/// What a server may hold
+#[derive(Deserialize, Debug, Clone)]
+pub struct ServerLimits {
+    pub server_emoji: usize,
+    pub server_stickers: usize,
+    pub server_roles: usize,
+    pub server_channels: usize,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -451,6 +461,8 @@ pub struct FeaturesLimitsCollection {
     pub default: FeaturesLimits,
     /// For people with Murphy Premium
     pub premium: FeaturesLimits,
+    /// For servers whose owner has Murphy Premium, in place of the global ones
+    pub premium_server: ServerLimits,
 
     #[serde(flatten)]
     pub roles: HashMap<String, FeaturesLimits>,

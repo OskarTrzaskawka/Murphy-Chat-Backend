@@ -5,7 +5,7 @@ use murphy_database::events::client::EventV1;
 use murphy_database::util::permissions::DatabasePermissionQuery;
 use murphy_database::{AMQP, Channel, Interactions, Message};
 use murphy_database::{
-    Database, User, util::idempotency::IdempotencyKey, util::reference::Reference,
+    Database, User, UserStat, util::idempotency::IdempotencyKey, util::reference::Reference,
 };
 use murphy_models::v0;
 use murphy_models::v0::ChannelSlowmode;
@@ -55,6 +55,17 @@ pub async fn message_send(
     if data.embeds.as_ref().is_some_and(|v| !v.is_empty()) {
         permissions.throw_if_lacking_channel_permission(ChannelPermission::SendEmbeds)?;
     }
+
+    let user_is_person = user.bot.is_none();
+
+    // Emoji from other servers
+    let emoji_ids: Vec<String> = Message::collect_emojis(
+        data.content.as_deref(),
+        data.embeds.as_deref().unwrap_or_default(),
+    )
+    .into_iter()
+    .collect();
+    Message::check_foreign_emojis(db, channel.server(), &user, &emoji_ids).await?;
 
     // Check permissions for files
     if data.attachments.as_ref().is_some_and(|v| !v.is_empty()) {
@@ -195,6 +206,13 @@ pub async fn message_send(
         _ = amqp
             .ack_notification_message(user.id, channel_id, message.id.clone())
             .await;
+    }
+
+    // For the badge, nothing depends on it
+    if user_is_person {
+        db.add_user_stat(&message.author, UserStat::Messages, 1)
+            .await
+            .ok();
     }
 
     Ok(Json(message.into_model(Some(model_user), model_member)))
@@ -801,6 +819,7 @@ mod test {
         let emoji = harness.new_emoji(&other_server, &owner).await;
 
         let (_, session, user) = harness.new_user().await;
+        harness.give_premium(&user).await;
         Member::create(&harness.db, &server, &user, Some(channels))
             .await
             .expect("Failed to create member");
@@ -866,5 +885,48 @@ mod test {
             |id| json!({ "content": "react", "interactions": { "reactions": [id] } }),
         )
         .await;
+    }
+
+    #[rocket::async_test]
+    async fn emoji_from_other_servers_need_premium() {
+        let harness = TestHarness::new().await;
+        let (_, session, user) = harness.new_user().await;
+        let (server, channels) = harness.new_server(&user).await;
+        let (other, _) = harness.new_server(&user).await;
+        let own = harness.new_emoji(&server, &user).await;
+        let foreign = harness.new_emoji(&other, &user).await;
+
+        let send = |emoji: &str| {
+            harness
+                .client
+                .post(format!("/channels/{}/messages", channels[0].id()))
+                .header(Header::new("X-Session-Token", session.token.clone()))
+                .json(&json!({ "content": format!("hi :{emoji}:") }))
+                .dispatch()
+        };
+
+        assert_eq!(send(&own.id).await.status(), Status::Ok);
+        assert_eq!(send(&foreign.id).await.status(), Status::Forbidden);
+
+        let now = iso8601_timestamp::Timestamp::now_utc();
+        harness
+            .client
+            .put(format!(
+                "/internal/users/{}/entitlements/{}",
+                user.id,
+                v0::EntitlementKey::UpcomingSubscription.id()
+            ))
+            .header(Header::new(
+                "Authorization",
+                "Bearer test-entitlements-secret",
+            ))
+            .json(&json!({
+                "expires_at": now + std::time::Duration::from_secs(3600),
+                "revision": 1,
+                "since": now,
+            }))
+            .dispatch()
+            .await;
+        assert_eq!(send(&foreign.id).await.status(), Status::Ok);
     }
 }

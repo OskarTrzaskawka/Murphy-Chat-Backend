@@ -1,7 +1,7 @@
 use livekit_api::{access_token::TokenVerifier, webhooks::WebhookReceiver};
-use livekit_protocol::TrackType;
+use livekit_protocol::{TrackSource, TrackType};
 use murphy_database::{
-    AMQP, Channel, Database, PartialMessage, SystemMessage,
+    AMQP, Channel, Database, PartialMessage, SystemMessage, UserStat,
     events::client::EventV1,
     iso8601_timestamp::{Duration, Timestamp},
     util::reference::Reference,
@@ -15,11 +15,44 @@ use murphy_database::{
 };
 use murphy_models::v0;
 use murphy_result::{Result, ToMurphyError};
+use redis_kiss::{AsyncCommands, get_connection};
 use rocket::{State, post};
 use rocket_empty::EmptyResponse;
 use ulid::Ulid;
 
 use crate::guard::AuthHeader;
+
+/// The longest time that counts at once, in case an event got lost
+const LONGEST: i64 = 24 * 60 * 60;
+
+/// Add time to somebody's badge
+async fn add_minutes(db: &Database, user_id: &str, stat: UserStat, seconds: i64) {
+    let minutes = seconds.clamp(0, LONGEST) / 60;
+    if minutes > 0 {
+        db.add_user_stat(user_id, stat, minutes).await.ok();
+    }
+}
+
+/// Remember when somebody began to share their screen
+async fn start_stream(user_id: &str, at: i64) {
+    if let Ok(mut redis) = get_connection().await {
+        let _: Result<(), _> = redis
+            .set_ex(format!("stream_since:{user_id}"), at, LONGEST as usize)
+            .await;
+    }
+}
+
+/// Count the time since somebody began to share their screen
+async fn end_stream(db: &Database, user_id: &str, at: i64) {
+    let key = format!("stream_since:{user_id}");
+    if let Ok(mut redis) = get_connection().await {
+        let since: Option<i64> = redis.get(&key).await.unwrap_or_default();
+        if let Some(since) = since {
+            let _: Result<(), _> = redis.del(&key).await;
+            add_minutes(db, user_id, UserStat::Stream, at - since).await;
+        }
+    }
+}
 
 #[post("/<node>", data = "<body>")]
 pub async fn ingress(
@@ -191,6 +224,18 @@ pub async fn ingress(
 
             delete_voice_state(&voice_channel, user_id).await?;
 
+            // For the badges, nothing depends on them
+            if let Some(participant) = &event.participant {
+                add_minutes(
+                    db,
+                    user_id,
+                    UserStat::Voice,
+                    event.created_at - participant.joined_at,
+                )
+                .await;
+                end_stream(db, user_id, event.created_at).await;
+            }
+
             // Dont send leave event when a user is moved
             if get_user_moved_from_voice(channel_id, user_id)
                 .await?
@@ -329,6 +374,14 @@ pub async fn ingress(
                     return Ok(EmptyResponse);
                 };
             };
+
+            if track.source == TrackSource::ScreenShare as i32 {
+                match event.event.as_str() {
+                    "track_published" => start_stream(user_id, event.created_at).await,
+                    "track_unpublished" => end_stream(db, user_id, event.created_at).await,
+                    _ => {}
+                }
+            }
 
             let partial = update_voice_state_tracks(
                 &channel,

@@ -37,6 +37,9 @@ if [[ ${BUILD:-github} == local ]]; then
 else
   docker compose pull --quiet api
 fi
+# Murphy Premium i logowanie Discordem. Bez zmian nic nie robi
+[[ ${COMPOSE_PROFILES:-} != *premium* ]] || docker compose up -d --no-deps premium
+
 after=$(id)
 [[ $before != "$after" ]] || exit 0
 
