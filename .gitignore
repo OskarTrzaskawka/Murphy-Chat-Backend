@@ -1,0 +1,14 @@
+/target
+
+# created on the server by setup.sh
+/server/.env
+/server/secrets.env
+/server/premium.env
+/server/Murphy.toml
+/server/livekit.yml
+/server/data
+/server/.update*
+
+node_modules
+.env
+*.db

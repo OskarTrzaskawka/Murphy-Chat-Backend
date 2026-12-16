@@ -1,0 +1,10 @@
+Confirm your new email
+
+You asked to use this address for your Murphy Chat account.
+
+Confirm email: {{url}}
+
+Didn't ask for this? You can ignore this message.
+
+Sent to {{email}}
+Murphy Chat

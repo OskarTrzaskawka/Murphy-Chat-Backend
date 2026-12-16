@@ -1,0 +1,33 @@
+[package]
+name = "murphy-ratelimits"
+version = "0.16.0"
+edition = "2024"
+license = "MIT"
+authors = ["Zomatree <me@zomatree.live>", "izzy <me@insrt.uk>"]
+description = "Murphy Backend: Ratelimit Handler"
+
+[features]
+rocket = [
+    "dep:rocket",
+    "dep:revolt_rocket_okapi",
+    "murphy-database/rocket-impl",
+]
+axum = ["dep:axum", "murphy-database/axum-impl"]
+
+default = ["rocket", "axum"]
+
+[dependencies]
+murphy-database = { workspace = true }
+murphy-result = { workspace = true }
+murphy-config = { workspace = true }
+
+rocket = { workspace = true, optional = true }
+revolt_rocket_okapi = { workspace = true, optional = true }
+
+axum = { workspace = true, optional = true, features = ["macros"] }
+
+redis-kiss = { workspace = true }
+
+serde = { workspace = true }
+async-trait = { workspace = true }
+log = { workspace = true }

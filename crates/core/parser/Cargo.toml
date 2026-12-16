@@ -1,0 +1,10 @@
+[package]
+name = "murphy-parser"
+version = "0.16.0"
+edition = "2024"
+license = "MIT"
+authors = ["Zomatree <me@zomatree.live>", "izzy <me@insrt.uk>"]
+description = "Murphy Backend: Message Parser"
+
+[dependencies]
+logos = { workspace = true }

@@ -1,0 +1,19 @@
+# Opens a pull request every week when packages have newer versions
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      small:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directories: [/, /premium]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /server
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

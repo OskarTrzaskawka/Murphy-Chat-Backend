@@ -1,0 +1,29 @@
+environment = "test"
+
+[database]
+mongodb = "mongodb://localhost"
+redis = "redis://localhost/"
+
+[rabbit]
+host = "127.0.0.1"
+port = 5672
+username = "rabbituser"
+password = "rabbitpass"
+
+[features]
+webhooks_enabled = true
+
+[api.smtp]
+host = "localhost"
+username = "smtp"
+password = "smtp"
+from_address = "development@themurphybot.com"
+reply_to = "support@themurphybot.com"
+port = 14025
+use_tls = false
+
+[api.entitlements]
+account_events_exchange = "murphy.accounts.test"
+
+[api.entitlements.issuers]
+test = ["test-entitlements-secret"]

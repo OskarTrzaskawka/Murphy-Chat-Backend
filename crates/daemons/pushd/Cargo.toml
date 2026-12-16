@@ -1,0 +1,45 @@
+[package]
+name = "murphy-pushd"
+version = "0.16.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+murphy-result = { workspace = true }
+murphy-config = { workspace = true }
+murphy-database = { workspace = true }
+murphy-models = { workspace = true, features = ["validator"] }
+murphy-presence = { workspace = true, features = ["redis-is-patched"] }
+murphy-parser = { workspace = true }
+
+anyhow = { workspace = true }
+
+lapin = { workspace = true }
+fcm_v1 = { workspace = true }
+web-push = { workspace = true }
+isahc = { workspace = true, features = ["json"], optional = true }
+revolt_a2 = { workspace = true, features = ["ring"] }
+redis-kiss = { workspace = true, default-features = false, features = [
+    "tokio-runtime",
+] }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+ulid = { workspace = true }
+
+# Logging
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+opentelemetry = { workspace = true }
+
+# Common
+murphy-otel = { workspace = true, features = ["amqp"] }
+
+regex = { workspace = true }
+
+#serialization
+serde_json = { workspace = true }
+revolt_optional_struct = { workspace = true }
+serde = { workspace = true }
+iso8601-timestamp = { workspace = true, features = ["serde", "bson"] }
+base64 = { workspace = true }

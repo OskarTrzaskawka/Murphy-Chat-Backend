@@ -1,0 +1,8 @@
+Your account is suspended
+
+Reason: {{list}}
+{{#if duration}}
+You can use it again in {{duration}} days.
+{{/if}}
+Sent to {{email}}
+Murphy Chat

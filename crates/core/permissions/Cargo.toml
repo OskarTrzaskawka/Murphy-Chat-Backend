@@ -1,0 +1,39 @@
+[package]
+name = "murphy-permissions"
+version = "0.16.0"
+edition = "2024"
+license = "MIT"
+authors = ["izzy <me@insrt.uk>"]
+description = "Murphy Backend: Permission Logic"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[features]
+bson = ["dep:bson"]
+serde = ["dep:serde"]
+schemas = ["dep:schemars"]
+try-from-primitive = ["dep:num_enum"]
+
+
+[dev-dependencies]
+# Async
+tokio = { workspace = true }
+
+[dependencies]
+# Core
+murphy-result = { workspace = true }
+
+# Utility
+auto_ops = { workspace = true }
+once_cell = { workspace = true }
+num_enum = { workspace = true, optional = true }
+
+# Async
+async-trait = { workspace = true }
+
+# Serialisation
+serde = { workspace = true, optional = true }
+bson = { workspace = true, optional = true }
+
+# Spec Generation
+schemars = { workspace = true, optional = true }

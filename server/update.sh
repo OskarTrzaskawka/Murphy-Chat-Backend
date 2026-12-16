@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Aktualizuje backend, gdy na GitHubie jest nowa wersja. Jeśli nowa nie
+# wstanie, wraca do poprzedniej.
+#
+#   ./update.sh       tylko backend (to samo robi automat co 10 minut)
+#   ./update.sh web   strona, czyli frontend. Nigdy nie dzieje się samo
+set -euo pipefail
+cd "$(dirname "$0")"
+exec 9>.update.lock
+flock -n 9 || exit 0
+set -a; source .env; set +a
+
+if [[ ${1:-} == web ]]; then
+  docker compose pull web
+  docker compose up -d --no-deps web
+  echo "Strona zaktualizowana."
+  exit
+fi
+
+services=(api events files proxy cron push voice-events)
+image="ghcr.io/$GITHUB_OWNER/murphy-chat-backend:latest"
+id() { docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true; }
+
+# ustawienia serwera z repozytorium (compose.yml, Caddyfile)
+git -c safe.directory="*" pull --ff-only --quiet || echo "Nie udało się pobrać zmian z repozytorium, sprawdzam sam obraz."
+
+before=$(id)
+docker compose pull --quiet api
+after=$(id)
+[[ $before != "$after" ]] || exit 0
+
+if [[ -n $before && $after == "$(cat .update-bad 2>/dev/null || true)" ]]; then
+  docker tag "$before" "$image" # ta wersja już raz nie wstała
+  exit 0
+fi
+
+echo "Nowa wersja: $after"
+docker compose up -d --no-deps "${services[@]}"
+
+for _ in $(seq 45); do
+  sleep 4
+  if docker compose exec -T caddy wget -qO- http://api:14702/ >/dev/null 2>&1; then
+    rm -f .update-bad
+    docker image prune -f >/dev/null
+    echo "Zaktualizowano."
+    exit 0
+  fi
+done
+
+echo "Nowa wersja nie odpowiada." >&2
+docker compose logs --tail 40 api >&2 || true
+if [[ -n $before ]]; then
+  echo "$after" > .update-bad
+  docker tag "$before" "$image"
+  docker compose up -d --no-deps "${services[@]}"
+  echo "Wrócono do poprzedniej wersji." >&2
+fi
+exit 1

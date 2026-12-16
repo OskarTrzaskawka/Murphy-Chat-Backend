@@ -1,0 +1,33 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["crates/**", "Cargo.*", ".github/workflows/test.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: rust:1.92.0-trixie
+    timeout-minutes: 120
+    services:
+      redis: { image: "valkey/valkey:9-alpine" }
+      rabbit:
+        image: rabbitmq:4-alpine
+        env: { RABBITMQ_DEFAULT_USER: rabbituser, RABBITMQ_DEFAULT_PASS: rabbitpass }
+    env:
+      TEST_DB: REFERENCE
+      MURPHY__DATABASE__REDIS: redis://redis/
+      REDIS_URI: redis://redis/
+      MURPHY__RABBIT__HOST: rabbit
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y --no-install-recommends libdav1d-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets
+      # tests that read a real mailbox need a mail server, skip them here
+      - run: cargo test -p murphy-delta account -- --skip smtp --skip resend_verification::tests::success

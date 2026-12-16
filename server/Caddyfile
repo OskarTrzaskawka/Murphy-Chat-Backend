@@ -1,0 +1,66 @@
+{
+	servers {
+		# nginx in front of this, if there is one, knows who the visitor is
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	handle /.well-known/murphy {
+		header Access-Control-Allow-Origin *
+		header Content-Type application/json
+		respond `{"api":"https://{$DOMAIN}/api"}`
+	}
+
+	# Only services inside Docker may use these
+	handle /api/internal* {
+		respond 404
+	}
+
+	handle_path /api* {
+		reverse_proxy api:14702 {
+			header_down Location "^/" "/api/"
+		}
+	}
+
+	handle_path /ws* {
+		reverse_proxy events:14703
+	}
+
+	handle_path /files* {
+		reverse_proxy files:14704 {
+			header_down Location "^/" "/files/"
+		}
+	}
+
+	handle_path /proxy* {
+		reverse_proxy proxy:14705
+	}
+
+	handle_path /livekit* {
+		reverse_proxy voice:7880
+	}
+
+	handle /premium* {
+		reverse_proxy premium:14710
+	}
+
+	# Everything else is the website
+	handle {
+		@media path /assets/*.woff2 /assets/*.png /assets/*.svg /assets/*.mp3 /assets/*.webp
+		@code path /assets/*.js /assets/*.css
+		@fresh path / /index.html /serviceWorker.js /manifest.webmanifest
+		header @media >Cache-Control "public, max-age=2592000"
+		header @code >Cache-Control "public, max-age=3600, stale-while-revalidate=604800"
+		header @fresh >Cache-Control "no-cache"
+		reverse_proxy web:5000
+	}
+}

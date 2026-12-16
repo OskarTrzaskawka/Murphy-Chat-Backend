@@ -1,0 +1,45 @@
+[package]
+name = "murphy-crond"
+version = "0.16.0"
+license = "AGPL-3.0-or-later"
+authors = ["izzy <me@insrt.uk>"]
+edition = "2024"
+description = "Murphy Daemon Service: Timed data clean up tasks"
+publish = false
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+# Logging
+tracing = { workspace = true }
+
+# Async
+tokio = { workspace = true }
+futures = { workspace = true }
+
+# Redis
+redis-kiss = { workspace = true, default-features = false, features = [
+    "tokio-runtime",
+] }
+
+# RabbitMQ
+lapin = { workspace = true }
+futures-lite = { workspace = true }
+
+# Processing
+serde_json = { workspace = true }
+revolt_optional_struct = { workspace = true }
+serde = { workspace = true }
+iso8601-timestamp = { workspace = true, features = ["serde", "bson"] }
+
+ulid = { workspace = true }
+
+# Core
+murphy-database = { workspace = true }
+murphy-result = { workspace = true }
+murphy-config = { workspace = true }
+murphy-files = { workspace = true }
+murphy-permissions = { workspace = true }
+
+# Common
+murphy-otel = { workspace = true, features = ["amqp"] }

@@ -1,0 +1,10 @@
+Set a new password
+
+You asked to reset your password. The link works for 24 hours.
+
+Set password: {{url}}
+
+Didn't ask for this? You can ignore this message, your password stays the same.
+
+Sent to {{email}}
+Murphy Chat

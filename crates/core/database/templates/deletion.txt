@@ -1,0 +1,10 @@
+Delete your account?
+
+Confirm that you want to delete your Murphy Chat account.
+
+Delete my account: {{url}}
+
+Didn't ask for this? Change your password now, someone else may have access to your account.
+
+Sent to {{email}}
+Murphy Chat

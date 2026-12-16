@@ -1,0 +1,8 @@
+Your Murphy Chat code: {{code}}
+
+Type it in Murphy Chat to finish signing up. It works for 5 minutes. Never give it to anyone.
+
+Didn't create an account? You can ignore this message.
+
+Sent to {{email}}
+Murphy Chat
