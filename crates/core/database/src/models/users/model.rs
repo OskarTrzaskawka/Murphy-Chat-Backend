@@ -356,6 +356,10 @@ impl User {
     /// Get limits for this user
     pub async fn limits(&self) -> FeaturesLimits {
         let config = config().await;
+        if self.has_premium().await {
+            return config.features.limits.premium;
+        }
+
         if ulid::Ulid::from_str(&self.id)
             .expect("`ulid`")
             .datetime()
@@ -404,6 +408,12 @@ impl User {
         }
 
         active
+    }
+
+    /// Check whether this user has Murphy Premium right now
+    pub async fn has_premium(&self) -> bool {
+        self.has_entitlement(EntitlementKey::UpcomingSubscription)
+            .await
     }
 
     /// Check whether this user currently holds an entitlement
@@ -1057,7 +1067,10 @@ impl User {
     /// Gets the user's badges along with calculating any dynamic badges
     pub async fn get_badges(&self) -> u32 {
         let config = config().await;
-        let badges = self.badges.unwrap_or_default() as u32;
+        let mut badges = self.badges.unwrap_or_default() as u32;
+        if self.has_premium().await {
+            badges |= UserBadges::ActiveSupporter as u32;
+        }
 
         if let Some(cutoff) = config.api.users.early_adopter_cutoff
             && self.id != SYSTEM_USER_ID

@@ -28,11 +28,16 @@ if [[ ! -f .env ]]; then
 
   if ss -ltn 2>/dev/null | grep -qE ':(80|443) '; then
     say "Port 80 lub 443 jest już zajęty (np. przez nginx)."
-    echo "  Czat będzie słuchał na 127.0.0.1:8880. Dodaj do nginx plik nginx.conf.example."
-    SITE_ADDRESS=":80" HTTP_PORT="127.0.0.1:8880" HTTPS_PORT="127.0.0.1:8443"
+    echo "  Czat zajmie 4 kolejne porty: strona (tylko dla nginx), głos TCP, głos UDP, zapasowy."
+    ask port "Pierwszy z nich" 9095
+    [[ $port =~ ^[0-9]{4,5}$ ]] || { echo "To nie jest numer portu."; exit 1; }
+    echo "  Dodaj do nginx plik nginx.conf.example, z adresem 127.0.0.1:$port."
+    SITE_ADDRESS=":80" HTTP_PORT="127.0.0.1:$port" HTTPS_PORT="127.0.0.1:$((port + 3))"
+    VOICE_TCP_PORT=$((port + 1)) VOICE_UDP_PORT=$((port + 2))
   else
-    SITE_ADDRESS="$DOMAIN" HTTP_PORT="80" HTTPS_PORT="443"
+    SITE_ADDRESS="$DOMAIN" HTTP_PORT="80" HTTPS_PORT="443" VOICE_TCP_PORT=7881 VOICE_UDP_PORT=7882
   fi
+  ask CLOUDFLARE "Czy chmurka przy tym adresie w Cloudflare jest pomarańczowa? (t/n)" n
   ask GIFBOX_API_KEY "Klucz Gifbox do GIF-ów (Enter = bez GIF-ów)"
 
   cat > .env <<EOF
@@ -41,6 +46,14 @@ GITHUB_OWNER=${GITHUB_OWNER,,}
 SITE_ADDRESS=$SITE_ADDRESS
 HTTP_PORT=$HTTP_PORT
 HTTPS_PORT=$HTTPS_PORT
+# Te dwa muszą być otwarte dla wszystkich, inaczej rozmowy nie zadziałają
+VOICE_TCP_PORT=$VOICE_TCP_PORT
+VOICE_UDP_PORT=$VOICE_UDP_PORT
+# t = adresy odwiedzających podaje Cloudflare
+CLOUDFLARE=$CLOUDFLARE
+# github = gotowe obrazy z GitHuba, local = budowanie na tym serwerze
+BUILD=github
+FRONTEND_REPO=https://github.com/$GITHUB_OWNER/Murphy-Chat-Frontend.git
 GIFBOX_API_KEY=$GIFBOX_API_KEY
 # Pamięć podręczna bazy w GB
 DATABASE_CACHE_GB=0.25
@@ -60,6 +73,17 @@ if [[ ! -f secrets.env ]]; then
   vapid_public=$(openssl ec -in "$key" -outform DER 2>/dev/null | tail -c 65 | base64 | tr -d '\n=' | tr '/+' '_-')
   rm -f "$key"
   entitlements=$(random 32)
+
+  say "Logowanie przez Discorda i Murphy Premium (Enter = bez tego, można dodać później)"
+  ask DISCORD_CLIENT_ID "Client ID aplikacji bota"
+  DISCORD_CLIENT_SECRET= PRO_SERVICE_API_KEY=
+  if [[ -n $DISCORD_CLIENT_ID ]]; then
+    read -rsp "  Client Secret: " DISCORD_CLIENT_SECRET; echo
+    read -rsp "  PRO_SERVICE_API_KEY z pliku .env bota: " PRO_SERVICE_API_KEY; echo
+    echo "COMPOSE_PROFILES=premium" >> .env
+    export COMPOSE_PROFILES=premium
+    echo "  W aplikacji na discord.com/developers dodaj Redirect: https://$DOMAIN/premium/callback"
+  fi
   cat > secrets.env <<EOF
 MURPHY__PUSHD__VAPID__PRIVATE_KEY=$vapid_private
 MURPHY__PUSHD__VAPID__PUBLIC_KEY=$vapid_public
@@ -72,14 +96,14 @@ MURPHY__API__LIVEKIT__NODES__WORLDWIDE__KEY=$(random 6)
 MURPHY__API__LIVEKIT__NODES__WORLDWIDE__SECRET=$(random 24)
 EOF
   cat > premium.env <<EOF
-# Uzupełnij, jeśli chcesz włączyć Murphy Premium. Opis: ../premium/README.md
+# Logowanie przez Discorda i Murphy Premium. Opis: ../premium/README.md
 PUBLIC_URL=https://$DOMAIN
 CHAT_API_URL=http://api:14702
 CHAT_ENTITLEMENT_SECRET=$entitlements
 MURPHY_API_URL=https://api.themurphybot.com
-PRO_SERVICE_API_KEY=
-DISCORD_CLIENT_ID=
-DISCORD_CLIENT_SECRET=
+PRO_SERVICE_API_KEY=$PRO_SERVICE_API_KEY
+DISCORD_CLIENT_ID=$DISCORD_CLIENT_ID
+DISCORD_CLIENT_SECRET=$DISCORD_CLIENT_SECRET
 EOF
 fi
 
@@ -95,7 +119,8 @@ if [[ ! -f Murphy.toml ]]; then
     ask SMTP_FROM "Adres nadawcy" "$SMTP_USER"
     printf "MURPHY__API__SMTP__PASSWORD='%s'\n" "$SMTP_PASSWORD" >> secrets.env
   fi
-  starttls=false; [[ $SMTP_PORT == 587 ]] && starttls=true
+  starttls=false; [[ $SMTP_PORT != 587 ]] || starttls=true
+  cloudflare=false; [[ ${CLOUDFLARE:-n} != [tTyY]* ]] || cloudflare=true
 
   cat > Murphy.toml <<EOF
 # Ustawienia backendu. Wszystkie możliwe: ../crates/core/config/Murphy.toml
@@ -116,6 +141,9 @@ worldwide = "wss://$DOMAIN/livekit"
 # true = konto może założyć tylko osoba z zaproszeniem
 invite_only = false
 
+[api.security]
+trust_cloudflare = $cloudflare
+
 [api.smtp]
 host = "$SMTP_HOST"
 port = $SMTP_PORT
@@ -127,6 +155,9 @@ use_starttls = $starttls
 url = "http://voice:7880"
 lat = 0.0
 lon = 0.0
+
+[api.entitlements]
+login_issuers = ["murphy"]
 
 [api.entitlements.issuers]
 murphy = ["$(sed -n 's/^CHAT_ENTITLEMENT_SECRET=//p' premium.env)"]
@@ -152,8 +183,8 @@ if [[ ! -f livekit.yml ]]; then
   cat > livekit.yml <<EOF
 rtc:
   use_external_ip: true
-  udp_port: 7882
-  tcp_port: 7881
+  udp_port: ${VOICE_UDP_PORT:-7882}
+  tcp_port: ${VOICE_TCP_PORT:-7881}
 redis:
   address: redis:6379
 turn:
@@ -170,7 +201,17 @@ fi
 chmod 644 Murphy.toml livekit.yml Caddyfile
 
 say "Pobieram i uruchamiam"
-docker compose pull
+if [[ ${BUILD:-github} != local ]] && ! docker compose pull; then
+  say "GitHub nie ma gotowych obrazów, więc zbuduję je tutaj. To potrwa nawet ponad godzinę."
+  sed -i 's/^BUILD=.*/BUILD=local/' .env
+  BUILD=local
+fi
+if [[ ${BUILD:-github} == local ]]; then
+  docker compose pull --ignore-buildable --policy missing caddy database redis rabbit storage buckets
+  bash build.sh backend
+  bash build.sh web
+  git -c safe.directory="*" rev-parse HEAD > .built
+fi
 docker compose up -d
 
 if command -v systemctl >/dev/null && [[ $EUID -eq 0 ]]; then

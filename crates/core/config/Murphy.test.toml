@@ -24,6 +24,7 @@ use_tls = false
 
 [api.entitlements]
 account_events_exchange = "murphy.accounts.test"
+login_issuers = ["test"]
 
 [api.entitlements.issuers]
 test = ["test-entitlements-secret"]

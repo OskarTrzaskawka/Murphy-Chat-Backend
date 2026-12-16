@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { activePlan, createBridge } from "../src/bridge.mjs";
+import { activePlan, createBridge, ENTITLEMENT_KEY } from "../src/bridge.mjs";
 import { createStore } from "../src/store.mjs";
 
 const KUBA = "01JZZZZZZZZZZZZZZZZZZZZZZA";
@@ -16,6 +17,9 @@ async function setup(options = {}) {
     entries: [],
     person: { id: DISCORD, username: "kuba", global_name: "Kuba" },
     grants: [],
+    logins: [],
+    /** What the chat backend answers to a login */
+    chat: () => ({ result: "Success", _id: "s", token: "new-token", user_id: OLA }),
     botDown: false,
     ...options,
   };
@@ -34,6 +38,13 @@ async function setup(options = {}) {
       assert.equal(auth, "Bearer chat-secret");
       world.grants.push({ user: pathname.split("/")[3], ...JSON.parse(init.body) });
       return json({});
+    }
+    if (host === "chat" && pathname === "/internal/login") {
+      assert.equal(auth, "Bearer chat-secret");
+      const body = JSON.parse(init.body);
+      world.logins.push(body);
+      const answer = world.chat(body);
+      return json(answer, answer.type ? 400 : 200);
     }
     if (host === "murphy" && pathname === "/api/internal/pro/entitlements") {
       assert.equal(auth, "Bearer murphy-secret");
@@ -70,7 +81,19 @@ async function setup(options = {}) {
     return { result: back.headers.get("location").split("#")[1], state, started, url };
   }
 
-  return { world, store, request, link, ...bridge, stop: () => (bridge.server.close(), store.close()) };
+  /** Log in with Discord, up to the address the browser ends on */
+  async function login({ cookie } = {}) {
+    const started = await request("GET", "/premium/login?device=Test", "");
+    const url = new URL(started.headers.get("location"));
+    cookie ??= started.headers.get("set-cookie").split(";")[0];
+    const back = await request("GET", `/premium/callback?code=abc&state=${url.searchParams.get("state")}`, "", { cookie });
+    const target = new URL(back.headers.get("location"));
+    const claim = (headers = { cookie }) =>
+      globalThis.fetch(base + "/premium/session", { method: "POST", headers, body: JSON.stringify({ code: target.hash.slice(1) }) });
+    return { scope: url.searchParams.get("scope"), target, claim };
+  }
+
+  return { world, store, request, link, login, ...bridge, stop: () => (bridge.server.close(), store.close()) };
 }
 
 const entry = (world, extra = {}) => ({ discordUserId: DISCORD, planId: "personal", active: true, expiresAt: new Date(world.clock + 30 * DAY).toISOString(), ...extra });
@@ -184,4 +207,69 @@ test("picks the strongest paid plan and ignores the rest", () => {
   assert.equal(activePlan([{ ...base, planId: "personal" }, { ...base, planId: "guild_plus" }], DISCORD, now).plan, "guild_plus");
   for (const bad of [{ active: false }, { billingSuspended: true }, { expiresAt: "1970-01-01T00:00:00Z" }, { discordUserId: "999" }, { planId: "free" }])
     assert.equal(activePlan([{ ...base, planId: "personal", ...bad }], DISCORD, now), null);
+});
+
+test("the Premium id is the one the chat backend knows", () => {
+  const rust = readFileSync(new URL("../../crates/core/models/src/v0/entitlements.rs", import.meta.url), "utf8");
+  assert.ok(rust.includes(`UpcomingSubscription = "${ENTITLEMENT_KEY}"`));
+});
+
+const person = { id: DISCORD, username: "ola", global_name: "Ola", email: "ola@example.com", verified: true };
+
+test("logging in with Discord creates an account and brings Premium along", async () => {
+  const t = await setup({ person });
+  t.world.entries = [entry(t.world)];
+  const { scope, target, claim } = await t.login();
+  assert.equal(scope, "identify email");
+  assert.equal(target.pathname, "/login/discord");
+  assert.deepEqual(t.world.logins, [{ email: "ola@example.com", username: "ola", display_name: "Ola", friendly_name: "Test" }]);
+  assert.equal(t.world.grants[0].user, OLA);
+  assert.equal(t.store.byChat(OLA).discordId, DISCORD);
+
+  const session = await claim();
+  assert.equal((await session.json()).token, "new-token");
+  assert.equal((await claim()).status, 401); // works once
+
+  // next time it goes by the connection, not by the email
+  await t.login();
+  assert.deepEqual(t.world.logins[1], { account_id: OLA, friendly_name: "Test" });
+  t.stop();
+});
+
+test("only the browser that started can pick up the session", async () => {
+  const t = await setup({ person });
+  const { claim } = await t.login();
+  assert.equal((await claim({})).status, 401);
+  const other = await t.login({ cookie: "murphy_premium_state=someone-else" });
+  assert.match(other.target.hash, /error=expired/);
+  t.stop();
+});
+
+test("never takes over an account that has the same email", async () => {
+  const t = await setup({ person, chat: () => ({ type: "InvalidCredentials" }) });
+  const { target } = await t.login();
+  assert.equal(target.hash, "#error=exists");
+  assert.equal(t.store.all().length, 0);
+  t.stop();
+});
+
+test("an unconfirmed Discord email is refused", async () => {
+  const t = await setup({ person: { ...person, verified: false } });
+  assert.equal((await t.login()).target.hash, "#error=email");
+  assert.equal(t.world.logins.length, 0);
+  t.stop();
+});
+
+test("a deleted chat account is replaced with a new one", async () => {
+  const t = await setup({ person, chat: (body) => (body.account_id === KUBA ? { type: "UnknownUser" } : { result: "Success", token: "x", user_id: OLA }) });
+  t.store.save({ chatId: KUBA, discordId: DISCORD, discordName: "Ola" });
+  await t.login();
+  assert.equal(t.store.byDiscord(DISCORD).chatId, OLA);
+  t.stop();
+});
+
+test("a bot outage doesn't stop people from logging in", async () => {
+  const t = await setup({ person, botDown: true });
+  assert.equal((await (await t.login()).claim()).status, 200);
+  t.stop();
 });

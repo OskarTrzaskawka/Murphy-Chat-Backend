@@ -266,6 +266,10 @@ pub struct ApiEntitlements {
     /// Empty by default, e.g. grant nothing
     #[serde(default)]
     pub grant_to_everyone: Vec<String>,
+
+    /// Issuers that may also log people in, for example after they used Discord
+    #[serde(default)]
+    pub login_issuers: Vec<String>,
 }
 
 pub type Ratelimit = (u32, u32);
@@ -445,6 +449,8 @@ pub struct FeaturesLimitsCollection {
 
     pub new_user: FeaturesLimits,
     pub default: FeaturesLimits,
+    /// For people with Murphy Premium
+    pub premium: FeaturesLimits,
 
     #[serde(flatten)]
     pub roles: HashMap<String, FeaturesLimits>,

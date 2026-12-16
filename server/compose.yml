@@ -107,8 +107,8 @@ services:
     restart: unless-stopped
     command: --config /etc/livekit.yml
     ports:
-      - "7881:7881"
-      - "7882:7882/udp"
+      - "${VOICE_TCP_PORT:-7881}:${VOICE_TCP_PORT:-7881}"
+      - "${VOICE_UDP_PORT:-7882}:${VOICE_UDP_PORT:-7882}/udp"
     environment:
       GOMEMLIMIT: 400MiB
     mem_limit: 512m
@@ -118,7 +118,7 @@ services:
     depends_on:
       redis: { condition: service_healthy }
 
-  # Murphy Premium, only runs with: docker compose --profile premium up -d
+  # Murphy Premium and logging in with Discord. Runs if .env has COMPOSE_PROFILES=premium
   premium:
     profiles: [premium]
     image: ghcr.io/${GITHUB_OWNER}/murphy-chat-premium:latest

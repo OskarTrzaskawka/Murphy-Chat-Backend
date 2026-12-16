@@ -8,6 +8,9 @@
  *                     -> Murphy bot (do they have Premium?)
  *                     -> chat backend (grant it until this date)
  *
+ * It also logs people in with Discord. The first time that creates their chat
+ * account, and since Discord is then connected, Premium works right away.
+ *
  * It runs on the chat's own address, under /premium, so the chat session token
  * never leaves Murphy Chat.
  */
@@ -15,9 +18,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
 /** Premium in the chat backend (crates/core/models/src/v0/entitlements.rs) */
-const ENTITLEMENT_KEY = "01M4RAYY7V89HXNNNNJNN7003CE";
+export const ENTITLEMENT_KEY = "01M4RAYY7V89HXNNNJNN7003CE";
 const STATE_LIFETIME = 10 * 60_000;
 const COOKIE = "murphy_premium_state";
+/** How long the browser has to pick up its session after Discord */
+const HANDOFF_LIFETIME = 10 * 60_000;
+/** Attempts kept in memory, so nobody can fill it up */
+const MAX_PENDING = 20_000;
 /**
  * Access is granted a little at a time and renewed on every sync. If this
  * service stops working, Premium ends by itself instead of staying forever.
@@ -67,6 +74,8 @@ export function activePlan(entries, discordId, now = Date.now()) {
 export function createBridge({ config, store, fetch = globalThis.fetch, now = Date.now }) {
   /** Link attempts in progress: hashed state -> chat user and browser */
   const pending = new Map();
+  /** Finished logins that wait for the browser: hashed code -> session */
+  const handoffs = new Map();
   let plans = { at: 0, list: [] };
 
   async function call(url, options = {}) {
@@ -180,6 +189,61 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
     return plans.list;
   }
 
+  /** Remember who started this and where, and make the address at Discord */
+  function begin(response, details, scope) {
+    for (const map of [pending, handoffs])
+      for (const [key, entry] of map) if (entry.until < now()) map.delete(key);
+    if (pending.size >= MAX_PENDING) throw new HttpError(503, "Unavailable");
+
+    const state = randomBytes(32).toString("base64url");
+    // ties the attempt to this browser, so a link sent to someone else can't
+    // attach their Discord account to the sender's chat account
+    const browser = randomBytes(32).toString("base64url");
+    pending.set(hash(state), {
+      ...details,
+      browser: hash(browser),
+      until: now() + STATE_LIFETIME,
+    });
+
+    response.setHeader(
+      "Set-Cookie",
+      `${COOKIE}=${browser}; Path=/premium; HttpOnly; SameSite=Lax; Max-Age=${(STATE_LIFETIME + HANDOFF_LIFETIME) / 1000}${config.publicUrl.startsWith("https:") ? "; Secure" : ""}`,
+    );
+
+    const url = new URL("https://discord.com/oauth2/authorize");
+    url.search = new URLSearchParams({
+      client_id: config.discordId,
+      response_type: "code",
+      redirect_uri: `${config.publicUrl}/premium/callback`,
+      scope,
+      state,
+      prompt: "none",
+    }).toString();
+    return url.toString();
+  }
+
+  /** Whether this is the browser that started the attempt */
+  function sameBrowser(request, expected) {
+    const cookie = (request.headers.cookie ?? "")
+      .split(/;\s*/)
+      .find((part) => part.startsWith(`${COOKIE}=`))
+      ?.slice(COOKIE.length + 1);
+    return Boolean(cookie) && same(hash(cookie), expected);
+  }
+
+  async function readJson(request) {
+    let text = "";
+    for await (const chunk of request) {
+      text += chunk;
+      if (text.length > 2_000) throw new HttpError(413, "TooLarge");
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new HttpError(400, "InvalidRequest");
+    }
+  }
+
   const status = (link) => ({
     linked: link ? { name: link.discordName } : null,
     plan: link?.plan ?? null,
@@ -194,28 +258,19 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
 
     "POST /premium/link": async (request, response) => {
       const chatId = await chatUser(request);
-      for (const [key, attempt] of pending) if (attempt.until < now()) pending.delete(key);
+      return { url: begin(response, { chatId }, "identify") };
+    },
 
-      const state = randomBytes(32).toString("base64url");
-      // ties the attempt to this browser, so a link sent to someone else can't
-      // attach their Discord account to the sender's chat account
-      const browser = randomBytes(32).toString("base64url");
-      pending.set(hash(state), { chatId, browser: hash(browser), until: now() + STATE_LIFETIME });
-
-      response.setHeader(
-        "Set-Cookie",
-        `${COOKIE}=${browser}; Path=/premium; HttpOnly; SameSite=Lax; Max-Age=${STATE_LIFETIME / 1000}${config.publicUrl.startsWith("https:") ? "; Secure" : ""}`,
-      );
-
-      const url = new URL("https://discord.com/oauth2/authorize");
-      url.search = new URLSearchParams({
-        client_id: config.discordId,
-        response_type: "code",
-        redirect_uri: `${config.publicUrl}/premium/callback`,
-        scope: "identify",
-        state,
-      }).toString();
-      return { url: url.toString() };
+    // The browser comes back from Discord with a code and trades it for its
+    // session, so the session itself is never in an address or a log
+    "POST /premium/session": async (request) => {
+      const { code } = await readJson(request);
+      const key = hash(String(code ?? ""));
+      const handoff = handoffs.get(key);
+      handoffs.delete(key);
+      if (!handoff || handoff.until < now() || !sameBrowser(request, handoff.browser))
+        throw new HttpError(401, "Expired");
+      return handoff.login;
     },
 
     "POST /premium/sync": async (request) => {
@@ -242,15 +297,11 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
     const attempt = pending.get(key);
     pending.delete(key);
 
-    const cookie = (request.headers.cookie ?? "")
-      .split(/;\s*/)
-      .find((part) => part.startsWith(`${COOKIE}=`))
-      ?.slice(COOKIE.length + 1);
-    if (!attempt || attempt.until < now() || !cookie || !same(hash(cookie), attempt.browser))
-      return "expired";
+    if (!attempt || attempt.until < now() || !sameBrowser(request, attempt.browser))
+      return page("expired", attempt);
 
     const code = url.searchParams.get("code");
-    if (!code) return "cancelled";
+    if (!code) return page("cancelled", attempt);
 
     const { access_token: token } = await call("https://discord.com/api/v10/oauth2/token", {
       method: "POST",
@@ -267,28 +318,94 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
       headers: { Authorization: `Bearer ${token}` },
     });
 
+    if (attempt.login) return finishLogin(attempt, person);
+
     // one Premium, one chat account
     const other = store.byDiscord(person.id);
-    if (other && other.chatId !== attempt.chatId) return "taken";
+    if (other && other.chatId !== attempt.chatId) return page("taken");
 
     const previous = store.byChat(attempt.chatId);
-    const link = store.save({
-      plan: null,
-      expiresAt: null,
-      since: null,
-      syncedAt: null,
-      ...(previous?.discordId === person.id ? previous : {}),
-      chatId: attempt.chatId,
-      discordId: person.id,
-      discordName: person.global_name || person.username,
-    });
+    const link = connect(attempt.chatId, person);
 
     // access from a previously linked Discord account must not carry over
     if (previous?.plan && previous.discordId !== person.id)
       await setAccess(attempt.chatId, now() - 1_000, now());
 
     await sync(link).catch((error) => console.error("First sync failed:", error.message));
-    return "linked";
+    return page("linked");
+  }
+
+  /** Where to send the browser: the small window, or back to the login screen */
+  const page = (result, attempt) =>
+    attempt?.login ? `/login/discord#error=${result}` : `/premium/done#${result}`;
+
+  function connect(chatId, person) {
+    const previous = store.byChat(chatId);
+    return store.save({
+      plan: null,
+      expiresAt: null,
+      since: null,
+      syncedAt: null,
+      ...(previous?.discordId === person.id ? previous : {}),
+      chatId,
+      discordId: person.id,
+      discordName: person.global_name || person.username,
+    });
+  }
+
+  /** Log into the chat backend for someone Discord has vouched for */
+  async function chatLogin(body) {
+    const response = await fetch(`${config.chatApi}/internal/login`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${config.chatSecret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8_000),
+      redirect: "error",
+    });
+    const data = await response.json().catch(() => ({}));
+    return response.ok ? { login: data } : { error: data.type ?? "Unavailable" };
+  }
+
+  async function finishLogin(attempt, person) {
+    let link = store.byDiscord(person.id);
+    let result = link && (await chatLogin({ account_id: link.chatId, friendly_name: attempt.device }));
+    if (result?.error === "UnknownUser") {
+      // that chat account was deleted in the meantime
+      store.remove(link.chatId);
+      link = result = undefined;
+    }
+
+    if (!result) {
+      if (!person.email || !person.verified) return page("email", attempt);
+      result = await chatLogin({
+        email: person.email,
+        username: person.username,
+        display_name: person.global_name ?? undefined,
+        friendly_name: attempt.device,
+      });
+    }
+
+    if (result.error === "InvalidCredentials") return page("exists", attempt);
+    if (result.error === "MissingInvite") return page("invite", attempt);
+    if (result.error) throw new Error(`Login: ${result.error}`);
+
+    const chatId = link?.chatId ?? result.login.user_id;
+    // Premium is there from the first second, but a slow bot must not block logging in
+    if (chatId && result.login.result === "Success")
+      await sync(connect(chatId, person)).catch((error) =>
+        console.error("Sync at login failed:", error.message),
+      );
+
+    const code = randomBytes(32).toString("base64url");
+    handoffs.set(hash(code), {
+      login: result.login,
+      browser: attempt.browser,
+      until: now() + HANDOFF_LIFETIME,
+    });
+    return `/login/discord#${code}`;
   }
 
   const server = createServer(async (request, response) => {
@@ -304,11 +421,18 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
 
     try {
       if (request.method === "GET" && url.pathname === "/premium/callback") {
-        const result = await callback(request, url).catch((error) => {
+        const attempt = pending.get(hash(url.searchParams.get("state") ?? ""));
+        const target = await callback(request, url).catch((error) => {
           console.error("Callback failed:", error.message);
-          return "failed";
+          return page("failed", attempt);
         });
-        response.writeHead(303, { Location: `${config.publicUrl}/premium/done#${result}` });
+        response.writeHead(303, { Location: config.publicUrl + target });
+        return response.end();
+      }
+      if (request.method === "GET" && url.pathname === "/premium/login") {
+        const device = (url.searchParams.get("device") ?? "Murphy Chat").slice(0, 72);
+        const target = begin(response, { login: true, device }, "identify email");
+        response.writeHead(303, { Location: target });
         return response.end();
       }
       if (request.method === "GET" && url.pathname === "/premium/done") {
@@ -318,7 +442,7 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
         });
         return response.end(DONE_PAGE);
       }
-      if (request.method === "GET" && url.pathname === "/premium/health") return reply(200, { ok: true });
+      if (request.method === "GET" && url.pathname === "/premium/health") return reply(200, { ok: true, login: true });
 
       const route = routes[`${request.method} ${url.pathname}`];
       if (!route) throw new HttpError(404, "NotFound");

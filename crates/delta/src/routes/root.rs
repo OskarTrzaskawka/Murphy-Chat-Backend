@@ -72,6 +72,8 @@ pub struct LimitsConfig {
     pub new_user: UserLimits,
     /// Default User Limits
     pub default: UserLimits,
+    /// Limits with Murphy Premium
+    pub premium: UserLimits,
 }
 
 /// # Legal links
@@ -240,6 +242,7 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
                 },
                 new_user: UserLimits::from_feature_limits(config.features.limits.new_user),
                 default: UserLimits::from_feature_limits(config.features.limits.default),
+                premium: UserLimits::from_feature_limits(config.features.limits.premium),
             },
             legal_links: LegalLinks {
                 terms_of_service: config.features.legal_links.terms_of_service,

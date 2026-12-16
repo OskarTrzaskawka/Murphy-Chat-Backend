@@ -11,7 +11,7 @@ flock -n 9 || exit 0
 set -a; source .env; set +a
 
 if [[ ${1:-} == web ]]; then
-  docker compose pull web
+  if [[ ${BUILD:-github} == local ]]; then bash build.sh web; else docker compose pull web; fi
   docker compose run --rm --no-deps web
   echo "Strona zaktualizowana."
   exit
@@ -25,7 +25,18 @@ id() { docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true; }
 git -c safe.directory="*" pull --ff-only --quiet || echo "Nie udało się pobrać zmian z repozytorium, sprawdzam sam obraz."
 
 before=$(id)
-docker compose pull --quiet api
+if [[ ${BUILD:-github} == local ]]; then
+  # buduj tylko wtedy, gdy zmienił się kod backendu
+  head=$(git -c safe.directory="*" rev-parse HEAD)
+  built=$(cat .built 2>/dev/null || true)
+  [[ $head != "$built" ]] || exit 0
+  if [[ -z $built ]] || ! git -c safe.directory="*" diff --quiet "$built" "$head" -- ../crates ../premium ../Cargo.toml ../Cargo.lock ../Dockerfile; then
+    bash build.sh backend
+  fi
+  echo "$head" > .built
+else
+  docker compose pull --quiet api
+fi
 after=$(id)
 [[ $before != "$after" ]] || exit 0
 

@@ -43,6 +43,20 @@ auto_derived!(
         pub code: String,
     }
 
+    /// # External Login
+    pub struct DataExternalLogin {
+        /// Account that the other service has linked before
+        pub account_id: Option<String>,
+        /// Verified email address, used to create an account
+        pub email: Option<String>,
+        /// Username to use if it is free
+        pub username: Option<String>,
+        /// Display name for a new account
+        pub display_name: Option<String>,
+        /// Name of the session
+        pub friendly_name: Option<String>,
+    }
+
     /// # Username Availability
     pub struct UsernameAvailability {
         /// Whether nobody uses this name

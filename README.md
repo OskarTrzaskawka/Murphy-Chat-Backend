@@ -13,10 +13,10 @@ Otwarte porty:
 | Port | Po co |
 | --- | --- |
 | 80 i 443 TCP | strona |
-| 7881 TCP | głos i wideo |
-| 7882 UDP | głos i wideo |
+| 7881 TCP, a gdy port 80 jest zajęty: 9096 TCP | głos i wideo |
+| 7882 UDP, a gdy port 80 jest zajęty: 9097 UDP | głos i wideo |
 
-W Cloudflare rekord ma mieć szarą chmurkę (DNS only).
+Chmurka w Cloudflare może być pomarańczowa tylko wtedy, gdy przed czatem stoi nginx. Bez nginx ustaw szarą (DNS only).
 
 W Oracle Cloud te same porty otwórz też w panelu Oracle: **Networking → Virtual cloud networks → Security Lists → Add Ingress Rules**, źródło `0.0.0.0/0`.
 
@@ -51,6 +51,8 @@ Zrób kopię `server/secrets.env` i folderu `server/data`.
 Wyłączenie automatu: `sudo systemctl disable --now murphy-chat-update.timer`.
 
 Nowe wersje bibliotek proponuje co tydzień Dependabot, w zakładce **Pull requests**.
+
+Gdy GitHub nie może budować obrazów, robi to serwer: `BUILD=local` w pliku `server/.env`. Aktualizacje działają wtedy tak samo, tylko trwają dłużej.
 
 ## Ustawienia
 
