@@ -9,8 +9,12 @@
 	encode zstd gzip
 
 	header {
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
 		Referrer-Policy strict-origin-when-cross-origin
+		Cross-Origin-Opener-Policy same-origin-allow-popups
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), browsing-topics=()"
 		-Server
 	}
 
@@ -21,7 +25,8 @@
 	}
 
 	# Only services inside Docker may use these
-	handle /api/internal* {
+	@internal path /api/internal* /api/metrics* /files/mod/* /proxy/scalar* /files/scalar*
+	handle @internal {
 		respond 404
 	}
 
@@ -36,12 +41,15 @@
 	}
 
 	handle_path /files* {
+		# a file someone uploaded can never run as a part of this page
+		header >Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 		reverse_proxy files:14704 {
 			header_down Location "^/" "/files/"
 		}
 	}
 
 	handle_path /proxy* {
+		header >Content-Security-Policy "default-src 'none'; sandbox"
 		reverse_proxy proxy:14705
 	}
 
@@ -62,6 +70,9 @@
 		}
 		header @page >Cache-Control "no-cache"
 		rewrite @page /index.html
+		# What the page may load and run. Code only from here, so a script that
+		# somebody smuggles into a message does nothing
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self' https://gifbox.me https://*.gifbox.me data: blob:; frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.twitch.tv https://new.lightspeed.tv https://open.spotify.com https://w.soundcloud.com https://bandcamp.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 		@media path /assets/*.woff2 /assets/*.png /assets/*.svg /assets/*.mp3 /assets/*.webp
 		@code path /assets/*.js /assets/*.css
 		@fresh path / /index.html /serviceWorker.js /manifest.webmanifest

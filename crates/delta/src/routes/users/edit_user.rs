@@ -29,6 +29,12 @@ pub async fn edit(
         return Err(create_error!(NotPrivileged));
     }
 
+    if let Some(name) = &data.display_name {
+        if User::looks_official(name) && !user.is_team() {
+            return Err(create_error!(InvalidUsername));
+        }
+    }
+
     // Checked against whoever sends this, so it covers the bots they own
     if let Some(avatar) = &data.avatar {
         File::check_animation(db, "avatars", avatar, user.has_premium().await).await?;

@@ -299,6 +299,9 @@ static BLOCKED_USERNAME_PATTERNS: Lazy<Regex> = Lazy::new(|| {
         .unwrap()
 });
 
+/// Our name, also with repeated letters and ones that look alike
+static OUR_NAME: Lazy<Regex> = Lazy::new(|| Regex::new("(m|rn|nn)+[uv]+r+p+h+").unwrap());
+
 static USERNAME_CODEPOINT_REGEX: Lazy<Regex> = Lazy::new(|| {
     RegexBuilder::new("^(\\p{L}|[\\d_.-])+$")
         .case_insensitive(true)
@@ -615,6 +618,14 @@ impl User {
         active
     }
 
+    /// Whether this is one of the first 100 people who signed up
+    pub fn is_pioneer(&self) -> bool {
+        self.stats
+            .as_ref()
+            .and_then(|stats| stats.number)
+            .is_some_and(|number| number <= 100)
+    }
+
     /// Check whether this user has Murphy Premium right now
     pub async fn has_premium(&self) -> bool {
         self.has_entitlement(EntitlementKey::UpcomingSubscription)
@@ -700,17 +711,51 @@ impl User {
             return Err(create_error!(InvalidUsername));
         }
 
-        let username_lowercase = username.to_lowercase();
-
-        const BLOCKED_USERNAMES: &[&str] = &["admin", "murphy", "murphychat"];
-
-        if BLOCKED_USERNAMES.contains(&username_lowercase.as_str())
-            || BLOCKED_USERNAME_PATTERNS.is_match(username)
+        if User::looks_official(username) || BLOCKED_USERNAME_PATTERNS.is_match(username)
         {
             return Err(create_error!(InvalidUsername));
         }
 
         Ok(())
+    }
+
+    /// Whether a name could make people think that it belongs to us
+    ///
+    /// Compares only the letters, so `m@urphy`, `mur.phy`, `mur1phy` and
+    /// letters from other alphabets that look the same don't get around it.
+    pub fn looks_official(name: &str) -> bool {
+        const OFFICIAL: &[&str] = &[
+            "admin",
+            "administrator",
+            "moderator",
+            "official",
+            "staff",
+            "support",
+            "system",
+        ];
+
+        // signs first, because some of them would turn into letters below
+        let name: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+        let name = match decancer::cure(&name, decancer::Options::default()) {
+            Ok(cured) => cured.to_string(),
+            Err(_) => name,
+        }
+        .to_lowercase();
+
+        let letters: String = name.chars().filter(|c| c.is_alphabetic()).collect();
+        OFFICIAL.contains(&letters.as_str())
+            || [&name, &letters]
+                .iter()
+                .any(|name| OUR_NAME.is_match(name))
+    }
+
+    /// Whether this person belongs to the Murphy team
+    pub fn is_team(&self) -> bool {
+        const TEAM: i32 = UserBadges::Developer as i32
+            | UserBadges::Founder as i32
+            | UserBadges::PlatformModeration as i32;
+
+        self.privileged || self.badges.unwrap_or_default() & TEAM != 0
     }
 
     /// Whether nobody uses this name yet, ignoring the number that follows it
@@ -1410,6 +1455,44 @@ mod tests {
         let username = User::sanitise_username(username_padding).await.unwrap();
 
         assert_eq!("a_", username);
+    }
+
+    #[test]
+    fn nobody_can_pretend_to_be_us() {
+        for name in [
+            "murphy",
+            "Murphy Support",
+            "murphy.chat",
+            "xXmurphyXx",
+            "m@urphy",
+            "m.u.r_p-h.y",
+            "mur1phy",
+            "muuurrrphy",
+            "rnurphy",
+            "mvrphy",
+            "murph¥",
+            "ｍｕｒｐｈｙ",
+            "мurрhу",
+            "mur\u{200b}phy",
+            "𝓂𝓊𝓇𝓅𝒽𝓎",
+            "Admin",
+            "s.u.p.p.o.r.t",
+        ] {
+            assert!(User::looks_official(name), "{name}");
+        }
+
+        for name in [
+            "neverawake_ghost",
+            "smurf",
+            "murmur",
+            "morphy",
+            "supporter",
+            "Zażółć",
+            "日本語",
+            "",
+        ] {
+            assert!(!User::looks_official(name), "{name}");
+        }
     }
 
     #[tokio::test]

@@ -1087,6 +1087,7 @@ impl From<Role> for crate::Role {
             rank: value.rank,
             icon: value.icon.map(|f| f.into()),
             owner: value.owner,
+            automatic: None,
         }
     }
 }
@@ -1117,6 +1118,7 @@ impl From<PartialRole> for crate::PartialRole {
             rank: value.rank,
             icon: value.icon.map(|f| f.into()),
             owner: value.owner,
+            automatic: None,
         }
     }
 }

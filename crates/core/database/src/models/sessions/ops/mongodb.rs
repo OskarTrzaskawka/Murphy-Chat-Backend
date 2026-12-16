@@ -1,4 +1,4 @@
-use crate::{AbstractSessions, MongoDb, Session};
+use crate::{hash_token, AbstractSessions, MongoDb, Session};
 use bson::{to_bson, to_document};
 use iso8601_timestamp::Timestamp;
 use mongodb::options::UpdateOptions;
@@ -49,7 +49,7 @@ impl AbstractSessions for MongoDb {
             find_one,
             COL,
             doc! {
-                "token": token
+                "token": hash_token(token)
             }
         )?
         .ok_or_else(|| create_error!(InvalidSession))
@@ -63,7 +63,7 @@ impl AbstractSessions for MongoDb {
                     "_id": &session.id
                 },
                 doc! {
-                    "$set": to_document(session).map_err(|_| create_database_error!("to_document", COL))?,
+                    "$set": to_document(&session.for_storage()).map_err(|_| create_database_error!("to_document", COL))?,
                 },
             )
             .with_options(UpdateOptions::builder().upsert(true).build())

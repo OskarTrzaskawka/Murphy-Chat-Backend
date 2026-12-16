@@ -1,5 +1,5 @@
 use murphy_database::{
-    Database, Entitlement, Server, events::client::EventV1, iso8601_timestamp::Timestamp,
+    Database, Entitlement, Member, Server, events::client::EventV1, iso8601_timestamp::Timestamp,
 };
 use murphy_models::v0;
 use murphy_result::{ErrorType, Result, create_error};
@@ -73,6 +73,9 @@ pub async fn set_entitlement(
         if let Err(error) = Server::sync_premium(db, &user).await {
             warn!("Could not share Premium with the servers of {user_id}: {error:?}");
         }
+        if let Err(error) = Member::sync_automatic_roles(db, &user).await {
+            warn!("Could not update the roles of {user_id}: {error:?}");
+        }
     }
 
     Ok(Json(stored.into()))
@@ -84,7 +87,9 @@ mod test {
     use murphy_models::v0;
     use rocket::http::{ContentType, Header, Status};
 
-    use murphy_database::{MFATicket, Member, events::client::EventV1};
+    use murphy_database::{
+        AutomaticRole, MFATicket, Member, PartialRole, events::client::EventV1,
+    };
 
     use crate::{
         rocket,
@@ -313,6 +318,75 @@ mod test {
         assert_eq!(entitlements.len(), 1);
         assert_eq!(entitlements[0].key, v0::EntitlementKey::UpcomingSubscription);
         assert_eq!(entitlements[0].revision, 1);
+    }
+
+    async fn roles(harness: &TestHarness, server: &str, user: &str) -> Vec<String> {
+        let mut roles = harness.db.fetch_member(server, user).await.unwrap().roles;
+        roles.sort();
+        roles
+    }
+
+    #[rocket::async_test]
+    async fn automatic_roles_follow_premium() {
+        let harness = TestHarness::new().await;
+        let (_, _, owner) = harness.new_user().await;
+        let (_, _, before) = harness.new_user().await;
+        let (_, _, after) = harness.new_user().await;
+        let (server, _) = harness.new_server(&owner).await;
+        let mut role = harness.new_role(&server, 1, None).await;
+        let other = harness.new_role(&server, 2, None).await;
+        role.update(
+            &harness.db,
+            &server.id,
+            PartialRole {
+                automatic: Some(AutomaticRole::Premium),
+                ..Default::default()
+            },
+            vec![],
+        )
+        .await
+        .unwrap();
+        let server = harness.db.fetch_server(&server.id).await.unwrap();
+
+        let grant = |id: &str, expires_at, revision| {
+            harness
+                .client
+                .put(route(id))
+                .header(Header::new("Authorization", format!("Bearer {SECRET}")))
+                .json(&body(expires_at, revision))
+                .dispatch()
+        };
+
+        // someone who is already a member, and keeps the roles they were given
+        let (mut member, _) = Member::create(&harness.db, &server, &before, None)
+            .await
+            .unwrap();
+        member
+            .update(
+                &harness.db,
+                murphy_database::PartialMember {
+                    roles: Some(vec![other.id.clone()]),
+                    ..Default::default()
+                },
+                vec![],
+            )
+            .await
+            .unwrap();
+        let mut both = vec![role.id.clone(), other.id.clone()];
+        both.sort();
+        grant(&before.id, in_days(2), 1).await;
+        assert_eq!(roles(&harness, &server.id, &before.id).await, both);
+        grant(&before.id, in_days(-1), 2).await;
+        assert_eq!(roles(&harness, &server.id, &before.id).await, [other.id.clone()]);
+
+        // someone who already has Premium when they join
+        grant(&after.id, in_days(2), 1).await;
+        let after = harness.db.fetch_user(&after.id).await.unwrap();
+        let (member, _) = Member::create(&harness.db, &server, &after, None)
+            .await
+            .unwrap();
+        assert_eq!(member.roles, [role.id.clone()]);
+        assert_eq!(roles(&harness, &server.id, &after.id).await, [role.id.clone()]);
     }
 
     #[rocket::async_test]

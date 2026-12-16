@@ -14,6 +14,12 @@ members = [
 redis23 = { package = "redis", version = "0.23.3", git = "https://github.com/revoltchat/redis-rs", rev = "523b2937367e17bd0073722bf6e23d06042cb4e4" }
 
 # Nearly as fast as full LTO, but builds in far less time and memory
+# Hashing passwords is far too slow for tests otherwise
+[profile.dev.package.rust-argon2]
+opt-level = 3
+[profile.dev.package.blake2b_simd]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -9,6 +9,7 @@ use crate::{
     Database, MFATicket, Session, User,
     amqp::publish_account_event,
     events::client::EventV1,
+    stored_token,
     util::{
         email::{email_templates, normalise_email, send_email},
         password::hash_password,
@@ -419,7 +420,7 @@ impl Account {
 
         // Create and push event
         EventV1::CreateSession {
-            session: session.clone(),
+            session: session.for_storage(),
         }
         .global()
         .await;
@@ -590,6 +591,16 @@ impl Account {
             self.save(db).await
         } else {
             self.schedule_deletion(db).await
+        }
+    }
+
+    /// Keep only hashes of the long tokens from emails, like with sessions
+    pub(crate) fn hash_email_tokens(&mut self) {
+        if let Some(reset) = &mut self.password_reset {
+            reset.token = stored_token(&reset.token);
+        }
+        if let Some(DeletionInfo::WaitingForVerification { token, .. }) = &mut self.deletion {
+            *token = stored_token(token);
         }
     }
 

@@ -157,12 +157,6 @@ pub async fn create_database(db: &MongoDb) {
         "indexes": [
             {
                 "key": {
-                    "content": "text"
-                },
-                "name": "content"
-            },
-            {
-                "key": {
                     "channel": 1_i32,
                     "_id": 1_i32
                 },

@@ -191,8 +191,8 @@ pub struct PushApn {
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct ApiSecurityCaptcha {
-    pub hcaptcha_key: String,
-    pub hcaptcha_sitekey: String,
+    pub turnstile_key: String,
+    pub turnstile_sitekey: String,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -541,8 +541,8 @@ impl Settings {
             log::warn!("No SMTP settings specified! Remember to configure email.");
         }
 
-        if self.api.security.captcha.hcaptcha_key.is_empty() {
-            log::warn!("No Captcha key specified! Remember to add hCaptcha key.");
+        if self.api.security.captcha.turnstile_key.is_empty() {
+            log::warn!("No Captcha key specified! Remember to add a Turnstile key.");
         }
     }
 }

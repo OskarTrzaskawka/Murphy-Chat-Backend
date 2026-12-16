@@ -80,6 +80,12 @@ pub async fn edit(
         }
     }
 
+    if let Some(name) = &data.nickname {
+        if User::looks_official(name) && !user.is_team() {
+            return Err(create_error!(InvalidUsername));
+        }
+    }
+
     if (data.pronouns.is_some() || data.remove.contains(&v0::FieldsMember::Pronouns))
         && user.id != member.id.user
     {

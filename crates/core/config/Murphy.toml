@@ -74,9 +74,9 @@ tenor_key = ""
 admin_keys = []
 
 [api.security.captcha]
-# hCaptcha configuration
-hcaptcha_key = ""
-hcaptcha_sitekey = ""
+# Cloudflare Turnstile, for signing up and password resets
+turnstile_key = ""
+turnstile_sitekey = ""
 
 [api.security.shield]
 host = ""

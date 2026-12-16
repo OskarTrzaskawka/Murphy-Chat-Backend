@@ -242,8 +242,8 @@ mod tests {
     #[rocket::async_test]
     async fn fail_missing_captcha() {
         overwrite_config(|config| {
-            config.api.security.captcha.hcaptcha_key =
-                "0x0000000000000000000000000000000000000000".to_string()
+            config.api.security.captcha.turnstile_key =
+                "2x0000000000000000000000000000000AA".to_string()
         })
         .await;
 
@@ -273,8 +273,8 @@ mod tests {
     #[rocket::async_test]
     async fn fail_captcha_invalid() {
         overwrite_config(|config| {
-            config.api.security.captcha.hcaptcha_key =
-                "0x0000000000000000000000000000000000000000".to_string()
+            config.api.security.captcha.turnstile_key =
+                "2x0000000000000000000000000000000AA".to_string()
         })
         .await;
 
@@ -288,7 +288,7 @@ mod tests {
                 json!({
                     "email": "fail_captcha_invalid@validemail.com",
                     "password": "valid password",
-                    "captcha": "00000000-aaaa-bbbb-cccc-000000000000"
+                    "captcha": "XXXX.DUMMY.TOKEN.XXXX"
                 })
                 .to_string(),
             )
@@ -305,8 +305,8 @@ mod tests {
     #[rocket::async_test]
     async fn success_captcha_valid() {
         overwrite_config(|config| {
-            config.api.security.captcha.hcaptcha_key =
-                "0x0000000000000000000000000000000000000000".to_string()
+            config.api.security.captcha.turnstile_key =
+                "1x0000000000000000000000000000000AA".to_string()
         })
         .await;
 
@@ -320,7 +320,7 @@ mod tests {
                 json!({
                     "email": "success_captcha_valid@validemail.com",
                     "password": "valid password",
-                    "captcha": "20000000-aaaa-bbbb-cccc-000000000002"
+                    "captcha": "XXXX.DUMMY.TOKEN.XXXX"
                 })
                 .to_string(),
             )

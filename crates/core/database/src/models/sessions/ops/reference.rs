@@ -1,4 +1,4 @@
-use crate::{AbstractSessions, ReferenceDb, Session};
+use crate::{hash_token, AbstractSessions, ReferenceDb, Session};
 use iso8601_timestamp::Timestamp;
 use murphy_result::Result;
 
@@ -35,6 +35,7 @@ impl AbstractSessions for ReferenceDb {
 
     /// Find session by token
     async fn fetch_session_by_token(&self, token: &str) -> Result<Session> {
+        let token = hash_token(token);
         let sessions = self.sessions.lock().await;
         sessions
             .values()
@@ -46,7 +47,7 @@ impl AbstractSessions for ReferenceDb {
     /// Save session
     async fn save_session(&self, session: &Session) -> Result<()> {
         let mut sessions = self.sessions.lock().await;
-        sessions.insert(session.id.to_string(), session.clone());
+        sessions.insert(session.id.to_string(), session.for_storage());
         Ok(())
     }
 

@@ -107,11 +107,25 @@ auto_derived_partial!(
         /// owning bot leaves the server.
         #[serde(skip_serializing_if = "Option::is_none")]
         pub owner: Option<String>,
+        /// Who gets this role without anyone assigning it
+        ///
+        /// Only set in the database, it is not part of the API.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub automatic: Option<AutomaticRole>,
     },
     "PartialRole"
 );
 
 auto_derived!(
+    /// People who are given a role automatically
+    #[derive(Copy)]
+    pub enum AutomaticRole {
+        /// Everyone with Murphy Premium, for as long as they have it
+        Premium,
+        /// The first people who signed up
+        Pioneer,
+    }
+
     /// Channel category
     pub struct Category {
         /// Unique ID for this category
@@ -206,6 +220,26 @@ impl Server {
         }
 
         Ok(())
+    }
+
+    /// Roles a member should have, given the ones they have now
+    pub async fn with_automatic_roles(&self, user: &User, current: &[String]) -> Vec<String> {
+        let mut roles = current.to_vec();
+        for role in self.roles.values() {
+            let fits = match role.automatic {
+                Some(AutomaticRole::Premium) => user.has_premium().await,
+                Some(AutomaticRole::Pioneer) => user.is_pioneer(),
+                None => continue,
+            };
+
+            if !fits {
+                roles.retain(|id| *id != role.id);
+            } else if !roles.contains(&role.id) {
+                roles.push(role.id.clone());
+            }
+        }
+
+        roles
     }
 
     /// Create a server
@@ -445,6 +479,7 @@ impl Role {
             rank: Some(self.rank),
             icon: self.icon,
             owner: self.owner,
+            automatic: self.automatic,
         }
     }
 
@@ -480,6 +515,7 @@ impl Role {
             permissions: Default::default(),
             icon: None,
             owner,
+            automatic: None,
         };
 
         db.insert_role(&server.id, &role).await?;

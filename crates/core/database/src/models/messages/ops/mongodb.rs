@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 use ulid::Ulid;
 
+use crate::util::encryption::{data_key, DataKey};
 use crate::{
     AppendMessage, DocumentId, FieldsMessage, IntoDocumentPath, Message, MessageQuery,
     MessageTimePeriod, MongoDb, PartialMessage,
@@ -17,16 +18,53 @@ use super::AbstractMessages;
 
 static COL: &str = "messages";
 
+/// Most messages a search looks through, starting with the newest or oldest
+const MAX_SEARCHED: usize = 50_000;
+
+/// Make the text of a message readable again
+fn open(key: &DataKey, mut message: Message) -> Message {
+    if let Some(content) = &message.content {
+        message.content = Some(key.decrypt(content, &message.id));
+    }
+    message
+}
+
+/// Words and "exact phrases" somebody searches for
+fn search_terms(query: &str) -> Vec<String> {
+    query
+        .to_lowercase()
+        .split('"')
+        .enumerate()
+        .flat_map(|(index, part)| {
+            if index % 2 == 1 {
+                vec![part.trim().to_string()]
+            } else {
+                part.split_whitespace().map(str::to_string).collect()
+            }
+        })
+        .filter(|term| !term.is_empty())
+        .collect()
+}
+
 #[async_trait]
 impl AbstractMessages for MongoDb {
     /// Insert a new message into the database
     async fn insert_message(&self, message: &Message) -> Result<()> {
+        let mut message = message.clone();
+        if let Some(content) = &message.content {
+            message.content = Some(data_key().await.encrypt(content, &message.id)?);
+        }
+
         query!(self, insert_one, COL, &message).map(|_| ())
     }
 
     /// Fetch a message by its id
     async fn fetch_message(&self, id: &str) -> Result<Message> {
-        query!(self, find_one_by_id, COL, id)?.ok_or_else(|| create_error!(NotFound))
+        let message: Option<Message> = query!(self, find_one_by_id, COL, id)?;
+        let key = data_key().await;
+        message
+            .map(|message| open(key, message))
+            .ok_or_else(|| create_error!(NotFound))
     }
 
     /// Fetch multiple messages by given query
@@ -42,18 +80,13 @@ impl AbstractMessages for MongoDb {
             filter.insert("author", author);
         }
 
-        let is_search_query = if let Some(query) = query.filter.query {
-            filter.insert(
-                "$text",
-                doc! {
-                    "$search": query
-                },
-            );
-
-            true
-        } else {
-            false
-        };
+        let key = data_key().await;
+        let terms = query
+            .filter
+            .query
+            .as_deref()
+            .map(search_terms)
+            .unwrap_or_default();
 
         if let Some(pinned) = query.filter.pinned {
             filter.insert("pinned", pinned);
@@ -108,7 +141,11 @@ impl AbstractMessages for MongoDb {
                 )
                 .map_err(|_| create_database_error!("find", COL))?;
 
-                Ok([a, b].concat())
+                Ok([a, b]
+                    .concat()
+                    .into_iter()
+                    .map(|message| open(key, message))
+                    .collect())
             }
             MessageTimePeriod::Absolute {
                 before,
@@ -133,46 +170,67 @@ impl AbstractMessages for MongoDb {
                 }
 
                 // 3.2. Execute with given message sort
-                self.find_with_options(
-                    COL,
-                    filter,
-                    FindOptions::builder()
-                        .limit(limit)
-                        .sort(match sort.unwrap_or(MessageSort::Latest) {
-                            // Sort by relevance, fallback to latest
-                            MessageSort::Relevance => {
-                                if is_search_query {
-                                    doc! {
-                                        "score": {
-                                            "$meta": "textScore"
-                                        }
-                                    }
-                                } else {
-                                    doc! {
-                                        "_id": -1_i32
-                                    }
-                                }
-                            }
-                            // Sort by latest first
-                            MessageSort::Latest => doc! {
-                                "_id": -1_i32
-                            },
-                            // Sort by oldest first
-                            MessageSort::Oldest => doc! {
-                                "_id": 1_i32
-                            },
+                let sort = match sort.unwrap_or(MessageSort::Latest) {
+                    // Sort by oldest first
+                    MessageSort::Oldest => doc! { "_id": 1_i32 },
+                    // Sort by latest first. Text is encrypted, so the database
+                    // can't tell how relevant it is
+                    MessageSort::Latest | MessageSort::Relevance => doc! { "_id": -1_i32 },
+                };
+
+                if terms.is_empty() {
+                    return self
+                        .find_with_options::<_, Message>(
+                            COL,
+                            filter,
+                            FindOptions::builder().limit(limit).sort(sort).build(),
+                        )
+                        .await
+                        .map(|messages| {
+                            messages
+                                .into_iter()
+                                .map(|message| open(key, message))
+                                .collect()
                         })
-                        .build(),
-                )
-                .await
-                .map_err(|_| create_database_error!("find", COL))
+                        .map_err(|_| create_database_error!("find", COL));
+                }
+
+                // 3.3. Look for the words ourselves, only we can read the text
+                let mut cursor = self
+                    .col::<Message>(COL)
+                    .find(filter)
+                    .sort(sort)
+                    .limit(MAX_SEARCHED as i64)
+                    .await
+                    .map_err(|_| create_database_error!("find", COL))?;
+
+                let mut found = vec![];
+                while let Some(message) = cursor.next().await {
+                    let Ok(message) = message else { continue };
+                    let message = open(key, message);
+                    let text = message
+                        .content
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_lowercase();
+
+                    if terms.iter().all(|term| text.contains(term)) {
+                        found.push(message);
+                        if found.len() as i64 >= limit {
+                            break;
+                        }
+                    }
+                }
+
+                Ok(found)
             }
         }
     }
 
     /// Fetch multiple messages by given IDs
     async fn fetch_messages_by_id(&self, ids: &[String]) -> Result<Vec<Message>> {
-        self.find_with_options(
+        let key = data_key().await;
+        self.find_with_options::<_, Message>(
             COL,
             doc! {
                 "_id": {
@@ -182,6 +240,12 @@ impl AbstractMessages for MongoDb {
             None,
         )
         .await
+        .map(|messages| {
+            messages
+                .into_iter()
+                .map(|message| open(key, message))
+                .collect()
+        })
         .map_err(|_| create_database_error!("find", COL))
     }
 
@@ -192,12 +256,17 @@ impl AbstractMessages for MongoDb {
         message: &PartialMessage,
         remove: Vec<FieldsMessage>,
     ) -> Result<()> {
+        let mut message = message.clone();
+        if let Some(content) = &message.content {
+            message.content = Some(data_key().await.encrypt(content, id)?);
+        }
+
         query!(
             self,
             update_one_by_id,
             COL,
             id,
-            message,
+            &message,
             remove.iter().map(|x| x as &dyn IntoDocumentPath).collect(),
             None
         )
@@ -482,5 +551,128 @@ impl MongoDb {
             .await
             .map(|_| ())
             .map_err(|_| create_database_error!("delete_many", COL))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bson::Document;
+    use lapin::{options::ExchangeDeclareOptions, types::FieldTable, ExchangeKind};
+
+    use super::search_terms;
+    use crate::{
+        Database, Message, MessageFilter, MessageQuery, MessageTimePeriod, PartialMessage,
+    };
+
+    fn find(query: Option<&str>) -> MessageQuery {
+        MessageQuery {
+            limit: Some(10),
+            filter: MessageFilter {
+                channel: Some("channel".to_string()),
+                query: query.map(str::to_string),
+                ..Default::default()
+            },
+            time_period: MessageTimePeriod::Absolute {
+                before: None,
+                after: None,
+                sort: None,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn the_database_never_sees_what_people_write() {
+        database_test!(|db| async move {
+            let Database::MongoDb(mongo) = &db else { return };
+            let stored = |id: &'static str| {
+                let col = mongo.col::<Document>("messages");
+                async move { col.find_one(doc! { "_id": id }).await.unwrap().unwrap() }
+            };
+
+            // messages and a login from before this was added
+            db.migrate_database().await.unwrap();
+            mongo
+                .col::<Document>("migrations")
+                .update_many(doc! {}, doc! { "$set": { "revision": 56_i32 } })
+                .await
+                .unwrap();
+            mongo
+                .col::<Document>("messages")
+                .insert_one(doc! {
+                    "_id": "1", "channel": "channel", "author": "a", "content": "Old SECRET text"
+                })
+                .await
+                .unwrap();
+            mongo
+                .col::<Document>("sessions")
+                .insert_one(doc! {
+                    "_id": "session", "user_id": "a", "token": "old token", "name": "Phone",
+                    "last_seen": bson::DateTime::now().try_to_rfc3339_string().unwrap()
+                })
+                .await
+                .unwrap();
+            for _ in 0..2 {
+                db.migrate_database().await.unwrap();
+            }
+            assert!(db.fetch_session_by_token("old token").await.is_ok());
+
+            db.insert_message(&Message {
+                id: "2".to_string(),
+                channel: "channel".to_string(),
+                author: "a".to_string(),
+                content: Some("New secret words".to_string()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+            for id in ["1", "2"] {
+                let content = stored(id).await.get_str("content").unwrap().to_string();
+                assert!(content.starts_with("enc1:") && !content.contains("ecret"));
+            }
+
+            // everyone who may read them still can
+            let message = db.fetch_message("1").await.unwrap();
+            assert_eq!(message.content.as_deref(), Some("Old SECRET text"));
+            assert_eq!(db.fetch_messages(find(None)).await.unwrap().len(), 2);
+            let ids = ["1".to_string(), "2".to_string()];
+            assert!(db
+                .fetch_messages_by_id(&ids)
+                .await
+                .unwrap()
+                .iter()
+                .all(|message| message.content.as_ref().unwrap().ends_with(['t', 's'])));
+
+            // and search
+            let found = db.fetch_messages(find(Some("secret"))).await.unwrap();
+            assert_eq!(found.len(), 2);
+            assert_eq!(found[0].id, "2");
+            let found = db.fetch_messages(find(Some("\"secret text\""))).await.unwrap();
+            assert_eq!(found.len(), 1);
+
+            db.update_message(
+                "2",
+                &PartialMessage {
+                    content: Some("Edited".to_string()),
+                    ..Default::default()
+                },
+                vec![],
+            )
+            .await
+            .unwrap();
+            assert!(stored("2").await.get_str("content").unwrap().starts_with("enc1:"));
+            let message = db.fetch_message("2").await.unwrap();
+            assert_eq!(message.content.as_deref(), Some("Edited"));
+        });
+    }
+
+    #[test]
+    fn search_understands_words_and_phrases() {
+        assert_eq!(search_terms("Hello World"), ["hello", "world"]);
+        assert_eq!(
+            search_terms("say \"good morning\" now"),
+            ["say", "good morning", "now"]
+        );
+        assert!(search_terms("  \"\" ").is_empty());
     }
 }

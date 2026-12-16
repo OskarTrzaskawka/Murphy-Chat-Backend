@@ -4,7 +4,7 @@ use rocket::serde::json::Json;
 use serde::Serialize;
 use std::collections::HashMap;
 
-/// # hCaptcha Configuration
+/// # Turnstile Configuration
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct CaptchaFeature {
     /// Whether captcha is enabled
@@ -43,7 +43,7 @@ pub struct VoiceFeature {
 /// # Feature Configuration
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct MurphyFeatures {
-    /// hCaptcha configuration
+    /// Turnstile configuration
     pub captcha: CaptchaFeature,
     /// Whether email verification is enabled
     pub email: bool,
@@ -204,8 +204,8 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
         version: env!("CARGO_PKG_VERSION").to_string(),
         features: MurphyFeatures {
             captcha: CaptchaFeature {
-                enabled: !config.api.security.captcha.hcaptcha_key.is_empty(),
-                key: config.api.security.captcha.hcaptcha_sitekey.clone(),
+                enabled: !config.api.security.captcha.turnstile_key.is_empty(),
+                key: config.api.security.captcha.turnstile_sitekey.clone(),
             },
             email: !config.api.smtp.host.is_empty(),
             invite_only: config.api.registration.invite_only,

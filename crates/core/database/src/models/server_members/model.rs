@@ -131,6 +131,20 @@ impl Member {
             member = updated;
         }
 
+        let roles = server.with_automatic_roles(user, &member.roles).await;
+        if roles != member.roles {
+            member.roles = roles.clone();
+            db.update_member(
+                &member.id,
+                &PartialMember {
+                    roles: Some(roles),
+                    ..Default::default()
+                },
+                vec![],
+            )
+            .await?;
+        }
+
         let should_fetch = channels.is_none();
         let mut channels = channels.unwrap_or_default();
 
@@ -211,6 +225,38 @@ impl Member {
         }
 
         Ok((member, channels))
+    }
+
+    /// Give or take the automatic roles of a user in all of their servers
+    pub async fn sync_automatic_roles(db: &Database, user: &User) -> Result<()> {
+        let memberships = db.fetch_all_memberships(&user.id).await?;
+        let ids: Vec<String> = memberships
+            .iter()
+            .map(|member| member.id.server.clone())
+            .collect();
+        let servers = db.fetch_servers(&ids).await?;
+
+        for mut member in memberships {
+            let Some(server) = servers.iter().find(|server| server.id == member.id.server) else {
+                continue;
+            };
+
+            let roles = server.with_automatic_roles(user, &member.roles).await;
+            if roles != member.roles {
+                member
+                    .update(
+                        db,
+                        PartialMember {
+                            roles: Some(roles),
+                            ..Default::default()
+                        },
+                        vec![],
+                    )
+                    .await?;
+            }
+        }
+
+        Ok(())
     }
 
     /// Update member data

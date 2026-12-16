@@ -123,7 +123,8 @@ async fn sign_up(db: &Database, data: &v0::DataExternalLogin) -> Result<Account>
                 display_name: data
                     .display_name
                     .clone()
-                    .filter(|name| (2..=32).contains(&name.chars().count())),
+                    .filter(|name| (2..=32).contains(&name.chars().count()))
+                    .filter(|name| !User::looks_official(name)),
                 ..Default::default()
             };
 
@@ -144,11 +145,16 @@ async fn free_username(db: &Database, wanted: &str) -> Option<String> {
         .take(32)
         .collect();
     if name.chars().count() < 2 {
-        name = "murphy".to_string();
+        name = "user".to_string();
     }
 
     if let Ok(true) = User::is_username_free(db, &name).await {
         return Some(name);
+    }
+
+    // Nothing like a name that only we may use works either
+    if User::looks_official(&name) {
+        name = "user".to_string();
     }
 
     User::suggest_usernames(db, &name)

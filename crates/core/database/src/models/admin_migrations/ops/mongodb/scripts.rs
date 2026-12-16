@@ -26,7 +26,7 @@ struct MigrationInfo {
     revision: i32,
 }
 
-pub const LATEST_REVISION: i32 = 56; // MUST BE +1 to last migration
+pub const LATEST_REVISION: i32 = 57; // MUST BE +1 to last migration
 
 pub async fn migrate_database(db: &MongoDb) {
     let migrations = db.col::<Document>("migrations");
@@ -1626,6 +1626,73 @@ pub async fn run_migrations(db: &MongoDb, revision: i32) -> i32 {
             })
             .await
             .expect("Failed to create notification_settings index");
+    };
+
+    if revision <= 56 {
+        info!("Running migration [revision 56 / 16-12-2026]: Store session tokens as hashes");
+
+        let col = db.col::<Document>("sessions");
+        let mut cursor = col
+            .find(doc! { "token": { "$not": { "$regex": "^sha256:" } } })
+            .await
+            .expect("Failed to find sessions");
+
+        while let Some(Ok(session)) = cursor.next().await {
+            if let (Ok(id), Ok(token)) = (session.get_str("_id"), session.get_str("token")) {
+                col.update_one(
+                    doc! { "_id": id },
+                    doc! { "$set": { "token": crate::hash_token(token) } },
+                )
+                .await
+                .expect("Failed to hash a session token");
+            }
+        }
+
+        info!("Encrypting messages and secrets for two-step login");
+
+        // the words in it would give away what was written
+        db.db()
+            .run_command(doc! { "dropIndexes": "messages", "index": "content" })
+            .await
+            .ok();
+
+        let key = crate::util::encryption::data_key().await;
+        let col = db.col::<Document>("messages");
+        let mut cursor = col
+            .find(doc! { "content": { "$type": "string" } })
+            .projection(doc! { "content": 1_i32 })
+            .await
+            .expect("Failed to find messages");
+
+        while let Some(Ok(message)) = cursor.next().await {
+            if let (Ok(id), Ok(content)) = (message.get_str("_id"), message.get_str("content")) {
+                // so that starting again in the middle doesn't encrypt anything twice
+                if crate::util::encryption::DataKey::is_encrypted(content) {
+                    continue;
+                }
+
+                col.update_one(
+                    doc! { "_id": id, "content": content },
+                    doc! { "$set": { "content": key.encrypt(content, id).expect("encrypted text") } },
+                )
+                .await
+                .expect("Failed to encrypt a message");
+            }
+        }
+
+        // saving an account encrypts its secrets
+        let accounts = db
+            .col::<crate::Account>("accounts")
+            .find(doc! { "mfa.totp_token.secret": { "$type": "string", "$not": { "$regex": "^enc1:" } } })
+            .await
+            .expect("Failed to find accounts")
+            .collect::<Vec<_>>()
+            .await;
+        for account in accounts.into_iter().flatten() {
+            crate::AbstractAccounts::save_account(db, &account)
+                .await
+                .expect("Failed to encrypt an account's secrets");
+        }
     };
 
     // Reminder to update LATEST_REVISION when adding new migrations.

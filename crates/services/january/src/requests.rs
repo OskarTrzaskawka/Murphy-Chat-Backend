@@ -146,6 +146,12 @@ impl From<IPRequest> for Url {
     }
 }
 
+/// Whether an address is on the internet and not in a private network
+fn is_public(ip: IpAddr) -> bool {
+    let ip = ip.to_string();
+    !ip.contains("::ffff:") && IP_BLOCKLIST.is_allowed(&ip)
+}
+
 struct CachedDnsResolver {}
 
 impl reqwest::dns::Resolve for CachedDnsResolver {
@@ -168,6 +174,12 @@ impl reqwest::dns::Resolve for CachedDnsResolver {
                 .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) })?
                 .collect();
 
+            // Connections use these addresses too, so a name that changes after it
+            // was checked still can't lead to our own network
+            if fallback.iter().any(|addr| !is_public(addr.ip())) {
+                return Err("address is not public".into());
+            }
+
             {
                 DNS_CACHE
                     .insert(name.as_str().to_string().clone(), fallback.clone())
@@ -183,6 +195,9 @@ impl reqwest::dns::Resolve for CachedDnsResolver {
 ///
 /// Images larger than this are almost always beyond the decode limits anyway
 const MAX_IMAGE_BYTES: usize = 50 * 1024 * 1024;
+
+/// Maximum size of a remote video we are willing to download
+const MAX_VIDEO_BYTES: usize = 50 * 1024 * 1024;
 
 /// Maximum size of a remote text/HTML/JSON response we are willing to download
 pub(crate) const MAX_TEXT_BYTES: usize = 5 * 1024 * 1024;
@@ -226,7 +241,7 @@ impl Request {
                 let bytes = if matches!(mime.type_(), mime::IMAGE) {
                     read_body_limited(response, MAX_IMAGE_BYTES).await
                 } else {
-                    report_internal_error!(response.bytes().await).map(|bytes| bytes.to_vec())
+                    read_body_limited(response, MAX_VIDEO_BYTES).await
                 };
 
                 let result = match bytes {
@@ -343,7 +358,7 @@ impl Request {
 
             let mut file = report_internal_error!(tempfile::NamedTempFile::new())?;
             report_internal_error!(
-                file.write_all(&report_internal_error!(response.bytes().await)?)
+                file.write_all(&read_body_limited(response, MAX_VIDEO_BYTES).await?)
             )?;
 
             if let Some((width, height)) = video_size(&file) {
@@ -493,7 +508,7 @@ impl Request {
                 let encoding =
                     Encoding::for_label(encoding_name.as_bytes()).unwrap_or(&UTF_8_INIT);
 
-                let bytes = report_internal_error!(request.response.bytes().await)?;
+                let bytes = read_body_limited(request.response, MAX_TEXT_BYTES).await?;
                 let (text, _, _) = encoding.decode(&bytes);
 
                 crate::website_embed::create_website_embed(url, &text)
@@ -805,6 +820,23 @@ fn restore_reddit_embed_urls(embed: &mut Embed, original_url: &str) {
 mod tests {
     use super::*;
     use murphy_models::v0::WebsiteMetadata;
+
+    #[test]
+    fn private_addresses_are_not_public() {
+        for ip in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.18.0.1",
+            "169.254.169.254",
+            "::1",
+            "::ffff:127.0.0.1",
+            "fd00::1",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(is_public("1.1.1.1".parse().unwrap()));
+        assert!(is_public("2606:4700::1111".parse().unwrap()));
+    }
 
     fn empty_website_metadata() -> WebsiteMetadata {
         WebsiteMetadata {

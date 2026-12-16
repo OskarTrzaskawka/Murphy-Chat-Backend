@@ -51,6 +51,7 @@ validator = { workspace = true, features = ["derive"] }
 isahc = { workspace = true, features = ["json"], optional = true }
 base32 = { workspace = true }
 sha1 = { workspace = true }
+sha2 = { workspace = true }
 
 # Serialisation
 serde_json = { workspace = true }
@@ -102,6 +103,7 @@ livekit-protocol = { workspace = true, optional = true }
 livekit-runtime = { workspace = true, features = ["tokio"], optional = true }
 
 # Security
+aes-gcm = { workspace = true }
 totp-lite = { workspace = true }
 rust-argon2 = { workspace = true }
 

@@ -5474,6 +5474,7 @@ dependencies = [
 name = "murphy-database"
 version = "0.16.0"
 dependencies = [
+ "aes-gcm",
  "async-lock 2.8.0",
  "async-recursion",
  "async-trait",
@@ -5520,6 +5521,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.10.6",
+ "sha2 0.10.9",
  "tokio",
  "totp-lite",
  "tracing",

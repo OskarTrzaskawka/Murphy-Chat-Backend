@@ -25,6 +25,8 @@ x-backend: &backend
     - ./Murphy.toml:/Murphy.toml:ro
   logging: *logging
   mem_limit: 256m
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
   depends_on:
     database: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -49,6 +51,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy:/data
       - web:/srv:ro
+    networks: [default, links]
+    security_opt: [no-new-privileges:true]
     logging: *logging
 
   # Copies the website to where caddy reads it and stops, so it uses no memory.
@@ -86,6 +90,14 @@ services:
   proxy:
     <<: *backend
     command: ["/app/murphy-january"]
+    # It opens links that anyone sends, so it can't reach the database or
+    # anything else of ours
+    env_file: []
+    volumes: []
+    environment:
+      MURPHY__PRODUCTION: "true"
+    networks: [links]
+    depends_on: []
 
   # Clean-up: deleted files, accounts that were never confirmed
   cron:
@@ -129,6 +141,8 @@ services:
     volumes:
       - premium:/data
     mem_limit: 128m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
     logging: *logging
 
   database:
@@ -210,3 +224,6 @@ services:
 volumes:
   premium:
   web:
+
+networks:
+  links:

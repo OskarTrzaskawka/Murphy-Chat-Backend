@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use iso8601_timestamp::Timestamp;
 use murphy_database::{
-    util::{email::normalise_email, password::assert_safe},
+    util::{
+        email::normalise_email,
+        password::{assert_safe, hash_password, is_outdated, pretend_to_verify},
+    },
     Database, EmailVerification, MFATicket,
 };
 use murphy_models::v0;
@@ -42,14 +45,6 @@ pub async fn login(
                 .fetch_account_by_normalised_email(&email_normalised)
                 .await?
             {
-                // Make sure the account has been verified
-                if let EmailVerification::Pending { .. } = account.verification {
-                    return Err(create_error!(UnverifiedAccount));
-                }
-
-                // Make sure password has not been compromised
-                assert_safe(&password).await?;
-
                 // Check for account lockout
                 if let Some(lockout) = &account.lockout {
                     if let Some(expiry) = lockout.expiry {
@@ -64,6 +59,20 @@ pub async fn login(
                 if let Err(err) = account.verify_password(&password) {
                     db.bump_lockout_count(&account.id).await?;
                     return Err(err);
+                }
+
+                // Only someone who knows the password may learn more about the account
+                if let EmailVerification::Pending { .. } = account.verification {
+                    return Err(create_error!(UnverifiedAccount));
+                }
+
+                // Make sure password has not been compromised
+                assert_safe(&password).await?;
+
+                // Bring passwords that were hashed with older settings up to date
+                if is_outdated(&account.password) {
+                    account.password = hash_password(password)?;
+                    account.save(db).await?;
                 }
 
                 // Check whether an MFA step is required
@@ -93,6 +102,7 @@ pub async fn login(
 
                 (account, friendly_name)
             } else {
+                pretend_to_verify(&password);
                 return Err(create_error!(InvalidCredentials));
             }
         }

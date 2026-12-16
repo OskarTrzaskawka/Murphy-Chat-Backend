@@ -50,6 +50,13 @@ fi
 
 echo "Nowa wersja: $after"
 docker compose up -d --no-deps "${services[@]}"
+# caddy czyta swoje ustawienia tylko przy starcie
+if [[ ! Caddyfile -ot .caddy-started || ! -f .caddy-started ]]; then
+  docker compose up -d --no-deps --force-recreate caddy
+  touch .caddy-started
+else
+  docker compose up -d --no-deps caddy
+fi
 
 for _ in $(seq 45); do
   sleep 4

@@ -4,6 +4,7 @@ pub mod bulk_permissions;
 pub mod captcha;
 pub mod chunked;
 pub mod email;
+pub mod encryption;
 mod funcs;
 pub mod idempotency;
 pub mod ip;

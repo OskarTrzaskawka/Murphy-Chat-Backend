@@ -13,4 +13,5 @@ node_modules
 .env
 *.db
 /server/.built
+/server/.caddy-started
 /server/frontend

@@ -36,10 +36,8 @@ pub async fn password_reset(
     // Commit to database
     account.save(db).await?;
 
-    // Delete all sessions if required
-    if data.remove_sessions {
-        account.delete_all_sessions(db, None).await?;
-    }
+    // Whoever knew the old password may still be logged in
+    account.delete_all_sessions(db, None).await?;
 
     Ok(EmptyResponse)
 }

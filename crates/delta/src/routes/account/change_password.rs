@@ -2,7 +2,7 @@
 //! PATCH /account/change/password
 use murphy_database::{
     util::password::{assert_safe, hash_password},
-    Account, Database, ValidatedTicket,
+    Account, Database, Session, ValidatedTicket,
 };
 use murphy_models::v0;
 use murphy_result::{create_error, Result};
@@ -12,12 +12,13 @@ use rocket_empty::EmptyResponse;
 
 /// # Change Password
 ///
-/// Change the current account password.
+/// Change the current account password. Logs out all other devices.
 #[openapi(tag = "Account")]
 #[patch("/change/password", data = "<data>")]
 pub async fn change_password(
     db: &State<Database>,
     validated_ticket: Option<ValidatedTicket>,
+    session: Session,
     mut account: Account,
     data: Json<v0::DataChangePassword>,
 ) -> Result<EmptyResponse> {
@@ -37,7 +38,12 @@ pub async fn change_password(
     account.password = hash_password(data.password)?;
 
     // Commit to database
-    account.save(db).await.map(|_| EmptyResponse)
+    account.save(db).await?;
+
+    // Whoever knew the old password may still be logged in
+    account.delete_all_sessions(db, Some(session.id)).await?;
+
+    Ok(EmptyResponse)
 }
 
 #[cfg(test)]

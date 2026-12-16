@@ -13,15 +13,15 @@ struct CaptchaResponse {
 pub async fn check_captcha(token: Option<&str>) -> Result<()> {
     let config = config().await;
 
-    if !config.api.security.captcha.hcaptcha_key.is_empty() {
+    if !config.api.security.captcha.turnstile_key.is_empty() {
         let Some(token) = token else {
             return Err(create_error!(CaptchaFailed));
         };
 
         let response = CLIENT
-            .post("https://hcaptcha.com/siteverify")
+            .post("https://challenges.cloudflare.com/turnstile/v0/siteverify")
             .form(&[
-                ("secret", config.api.security.captcha.hcaptcha_key.as_str()),
+                ("secret", config.api.security.captcha.turnstile_key.as_str()),
                 ("response", token),
             ])
             .send()
