@@ -27,27 +27,29 @@ impl Telemetry {
             .with_attribute(KeyValue::new("service.version", version))
             .build();
 
-        let log_exporter = LogExporter::builder()
-            .with_http()
-            .with_protocol(Protocol::HttpBinary)
-            .build()
-            .expect("Failed to create log exporter");
+        let mut logger_provider = SdkLoggerProvider::builder().with_resource(resource.clone());
+        let mut tracer_provider = SdkTracerProvider::builder().with_resource(resource);
 
-        let logger_provider = SdkLoggerProvider::builder()
-            .with_resource(resource.clone())
-            .with_batch_exporter(log_exporter)
-            .build();
+        // Without a collector there is nobody to send to, so don't keep trying
+        if has_collector() {
+            let log_exporter = LogExporter::builder()
+                .with_http()
+                .with_protocol(Protocol::HttpBinary)
+                .build()
+                .expect("Failed to create log exporter");
 
-        let span_exporter = SpanExporter::builder()
-            .with_http()
-            .with_protocol(Protocol::HttpBinary)
-            .build()
-            .expect("Failed to create span exporter");
+            let span_exporter = SpanExporter::builder()
+                .with_http()
+                .with_protocol(Protocol::HttpBinary)
+                .build()
+                .expect("Failed to create span exporter");
 
-        let tracer_provider = SdkTracerProvider::builder()
-            .with_resource(resource)
-            .with_batch_exporter(span_exporter)
-            .build();
+            logger_provider = logger_provider.with_batch_exporter(log_exporter);
+            tracer_provider = tracer_provider.with_batch_exporter(span_exporter);
+        }
+
+        let logger_provider = logger_provider.build();
+        let tracer_provider = tracer_provider.build();
 
         #[cfg(any(feature = "axum", feature = "amqp"))]
         let _ = WIDE_LOGGER.set(logger_provider.logger("murphy_otel::wide"));
@@ -95,6 +97,17 @@ impl Telemetry {
             tracer_provider,
         }
     }
+}
+
+/// Whether the environment names a place to send logs and traces to
+fn has_collector() -> bool {
+    [
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+    ]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
 fn env_filter() -> EnvFilter {
