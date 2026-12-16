@@ -109,40 +109,43 @@ pub async fn email_templates() -> Templates {
             },
         }
     } else {
+        // Pictures in emails come from the website
+        let html = |template: &str| Some(template.replace("{{app}}", &config.hosts.app));
+
         Templates {
             verify: Template {
                 title: "Your Murphy Chat code".into(),
                 text: include_str!("../../templates/verify.txt").into(),
                 url: Default::default(),
-                html: Some(include_str!("../../templates/verify.html").into()),
+                html: html(include_str!("../../templates/verify.html")),
             },
             change_email: Template {
                 title: "Confirm your new email for Murphy Chat".into(),
                 text: include_str!("../../templates/change-email.txt").into(),
                 url: format!("{}/login/verify/", config.hosts.app),
-                html: Some(include_str!("../../templates/change-email.html").into()),
+                html: html(include_str!("../../templates/change-email.html")),
             },
             reset: Template {
                 title: "Set a new Murphy Chat password".into(),
                 text: include_str!("../../templates/reset.txt").into(),
                 url: format!("{}/login/reset/", config.hosts.app),
-                html: Some(include_str!("../../templates/reset.html").into()),
+                html: html(include_str!("../../templates/reset.html")),
             },
             reset_existing: Template {
                 title: "You already have a Murphy Chat account".into(),
                 text: include_str!("../../templates/reset-existing.txt").into(),
                 url: format!("{}/login/reset/", config.hosts.app),
-                html: Some(include_str!("../../templates/reset-existing.html").into()),
+                html: html(include_str!("../../templates/reset-existing.html")),
             },
             deletion: Template {
                 title: "Confirm that you want to delete your account".into(),
                 text: include_str!("../../templates/deletion.txt").into(),
                 url: format!("{}/login/delete/", config.hosts.app),
-                html: Some(include_str!("../../templates/deletion.html").into()),
+                html: html(include_str!("../../templates/deletion.html")),
             },
             suspension: Template {
                 title: "Your Murphy Chat account is suspended".to_string(),
-                html: Some(include_str!("../../templates/suspension.html").to_owned()),
+                html: html(include_str!("../../templates/suspension.html")),
                 text: include_str!("../../templates/suspension.txt").to_owned(),
                 url: Default::default(),
             },
