@@ -2,8 +2,8 @@
 # Aktualizuje backend, gdy na GitHubie jest nowa wersja. Jeśli nowa nie
 # wstanie, wraca do poprzedniej.
 #
-#   ./update.sh       tylko backend (to samo robi automat co 10 minut)
-#   ./update.sh web   strona, czyli frontend. Nigdy nie dzieje się samo
+#   bash update.sh       tylko backend (to samo robi automat co 10 minut)
+#   bash update.sh web   strona, czyli frontend. Nigdy nie dzieje się samo
 set -euo pipefail
 cd "$(dirname "$0")"
 exec 9>.update.lock
@@ -12,7 +12,7 @@ set -a; source .env; set +a
 
 if [[ ${1:-} == web ]]; then
   docker compose pull web
-  docker compose up -d --no-deps web
+  docker compose run --rm --no-deps web
   echo "Strona zaktualizowana."
   exit
 fi
@@ -41,7 +41,8 @@ for _ in $(seq 45); do
   sleep 4
   if docker compose exec -T caddy wget -qO- http://api:14702/ >/dev/null 2>&1; then
     rm -f .update-bad
-    docker image prune -f >/dev/null
+    # tylko poprzednia wersja czatu, reszta Dockera nie jest nasza
+    [[ -z $before ]] || docker image rm "$before" >/dev/null 2>&1 || true
     echo "Zaktualizowano."
     exit 0
   fi

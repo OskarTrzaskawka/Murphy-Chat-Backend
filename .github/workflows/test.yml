@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["crates/**", "Cargo.*", ".github/workflows/test.yml"]
+    paths: ["crates/**", "Cargo.*", "server/**", ".github/workflows/test.yml"]
 
 permissions:
   contents: read
@@ -26,8 +26,32 @@ jobs:
       MURPHY__RABBIT__HOST: rabbit
     steps:
       - uses: actions/checkout@v4
-      - run: apt-get update && apt-get install -y --no-install-recommends libdav1d-dev
+      - run: apt-get update && apt-get install -y --no-install-recommends libdav1d-dev nodejs npm
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@nextest
       - run: cargo check --workspace --all-targets
-      # tests that read a real mailbox need a mail server, skip them here
-      - run: cargo test -p murphy-delta account -- --skip smtp --skip resend_verification::tests::success
+      # The tests read the codes from this mailbox. Each test needs its own
+      # process, that is why it is nextest and not `cargo test`
+      - run: |
+          npm install --prefix /tmp/mail --no-audit --no-fund maildev@2.2.1
+          /tmp/mail/node_modules/.bin/maildev --smtp 14025 --web 14080 \
+            --incoming-user smtp --incoming-pass smtp > /tmp/mail.log 2>&1 &
+          sleep 5
+          cargo nextest run -p murphy-delta --no-fail-fast --retries 1
+
+  # The settings that the server uses
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n setup.sh && bash -n update.sh
+        working-directory: server
+      - run: |
+          docker run --rm -e SITE_ADDRESS=:80 -e DOMAIN=example.com \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile
+          touch secrets.env
+          GITHUB_OWNER=test DOMAIN=example.com SITE_ADDRESS=:80 \
+            RABBIT_USER=a RABBIT_PASSWORD=a STORAGE_USER=a STORAGE_PASSWORD=a \
+            docker compose --profile premium config --quiet
+        working-directory: server

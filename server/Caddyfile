@@ -53,14 +53,23 @@
 		reverse_proxy premium:14710
 	}
 
-	# Everything else is the website
+	# Everything else is the website. Its files are already compressed (.br)
 	handle {
+		root * /srv/current
+		@page {
+			not path /assets/*
+			not file
+		}
+		header @page >Cache-Control "no-cache"
+		rewrite @page /index.html
 		@media path /assets/*.woff2 /assets/*.png /assets/*.svg /assets/*.mp3 /assets/*.webp
 		@code path /assets/*.js /assets/*.css
 		@fresh path / /index.html /serviceWorker.js /manifest.webmanifest
 		header @media >Cache-Control "public, max-age=2592000"
 		header @code >Cache-Control "public, max-age=3600, stale-while-revalidate=604800"
 		header @fresh >Cache-Control "no-cache"
-		reverse_proxy web:5000
+		file_server {
+			precompressed br
+		}
 	}
 }

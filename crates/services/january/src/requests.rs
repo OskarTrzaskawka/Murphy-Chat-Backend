@@ -85,20 +85,18 @@ lazy_static! {
                 std::mem::size_of::<Error>() as u32
             }
         })
-        // TODO config
-        .max_capacity(512 * 1024 * 1024) // Cache up to 512MiB in memory
+        .max_capacity(murphy_config::file_cache_size())
         .time_to_live(Duration::from_secs(60)) // For up to 1 minute
         .build();
 
     /// Cache for embed results
     static ref EMBED_CACHE: moka::future::Cache<String, Embed> = moka::future::Cache::builder()
-        // TODO config
-        .max_capacity(10_000) // Cache up to 10k embeds
+        .max_capacity(1_000)
         .time_to_live(Duration::from_secs(60)) // For up to 1 minute
         .build();
 
     static ref DNS_CACHE: moka::future::Cache<String, Vec<SocketAddr>> = moka::future::Cache::builder()
-        .max_capacity(10_000)
+        .max_capacity(1_000)
         .time_to_idle(Duration::from_secs(30))
         .build();
 

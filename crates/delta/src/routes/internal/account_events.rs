@@ -144,7 +144,7 @@ async fn verifying_a_new_email_publishes_the_change() {
 
     account.verification = EmailVerification::Moving {
         new_email: "moved@themurphybot.com".into(),
-        token: format!("move-{}", user.id),
+        token: format!("email-move-{}", user.id),
         expiry: Timestamp::now_utc()
             .checked_add(murphy_database::iso8601_timestamp::Duration::hours(1))
             .unwrap(),
@@ -153,7 +153,7 @@ async fn verifying_a_new_email_publishes_the_change() {
 
     let response = harness
         .client
-        .post(format!("/auth/account/verify/move-{}", user.id))
+        .post(format!("/auth/account/verify/email-move-{}", user.id))
         .header(ContentType::JSON)
         .dispatch()
         .await;

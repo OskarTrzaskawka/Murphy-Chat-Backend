@@ -697,3 +697,14 @@ mod tests {
         assert!(disabled.instagram_embed_proxies.is_empty());
     }
 }
+
+/// How much memory a service may use to keep recent files, in bytes.
+/// Set with the variable CACHE_MB.
+pub fn file_cache_size() -> u64 {
+    std::env::var("CACHE_MB")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(64)
+        * 1024
+        * 1024
+}

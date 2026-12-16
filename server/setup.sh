@@ -43,7 +43,7 @@ HTTP_PORT=$HTTP_PORT
 HTTPS_PORT=$HTTPS_PORT
 GIFBOX_API_KEY=$GIFBOX_API_KEY
 # Pamięć podręczna bazy w GB
-DATABASE_CACHE_GB=0.5
+DATABASE_CACHE_GB=0.25
 RABBIT_USER=murphy
 RABBIT_PASSWORD=$(random 24)
 STORAGE_USER=murphy
@@ -152,8 +152,7 @@ if [[ ! -f livekit.yml ]]; then
   cat > livekit.yml <<EOF
 rtc:
   use_external_ip: true
-  port_range_start: 50000
-  port_range_end: 50100
+  udp_port: 7882
   tcp_port: 7881
 redis:
   address: redis:6379
@@ -181,7 +180,7 @@ Description=Murphy Chat: aktualizacja backendu
 After=docker.service network-online.target
 [Service]
 Type=oneshot
-ExecStart=$PWD/update.sh
+ExecStart=/bin/bash $PWD/update.sh
 EOF
   cat > /etc/systemd/system/murphy-chat-update.timer <<EOF
 [Unit]

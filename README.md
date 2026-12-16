@@ -4,7 +4,7 @@ Serwer czatu Murphy: API, powiadomienia na żywo, pliki, głos i wideo. Uruchami
 
 ## Czego potrzebujesz
 
-- VPS z Ubuntu lub Debianem, 2 rdzenie i 4 GB pamięci, z zainstalowanym [Dockerem](https://docs.docker.com/engine/install/ubuntu/)
+- VPS z Ubuntu lub Debianem, 2 rdzenie i 2 GB wolnej pamięci, z zainstalowanym [Dockerem](https://docs.docker.com/engine/install/ubuntu/)
 - jednej subdomeny, np. `chat.themurphybot.com`, z rekordem `A` na IP tego serwera
 - konta SMTP do wysyłania kodów przy rejestracji
 
@@ -14,9 +14,13 @@ Otwarte porty:
 | --- | --- |
 | 80 i 443 TCP | strona |
 | 7881 TCP | głos i wideo |
-| 50000–50100 UDP | głos i wideo |
+| 7882 UDP | głos i wideo |
 
 W Cloudflare rekord ma mieć szarą chmurkę (DNS only).
+
+W Oracle Cloud te same porty otwórz też w panelu Oracle: **Networking → Virtual cloud networks → Security Lists → Add Ingress Rules**, źródło `0.0.0.0/0`.
+
+Serwer może mieć procesor x86 albo ARM. Pterodactyl na tym samym serwerze nie przeszkadza: czat działa w Dockerze obok niego i do panelu niczego się nie wgrywa.
 
 ## Pierwsze uruchomienie
 
@@ -28,8 +32,10 @@ W Cloudflare rekord ma mieć szarą chmurkę (DNS only).
    ```bash
    git clone https://github.com/TWOJA-NAZWA/murphy-chat-backend.git
    cd murphy-chat-backend/server
-   sudo ./setup.sh
+   sudo bash setup.sh
    ```
+
+Wszystkie dane czatu trafiają do `server/data`. Jeśli serwer ma osobny, większy dysk (np. `/storage`), sklonuj repozytorium właśnie tam.
 
 Skrypt zapyta o adres i pocztę, utworzy hasła i uruchomi całość. Jeśli port 80 jest zajęty przez nginx, podpowie, co dalej (`nginx.conf.example`).
 
@@ -40,7 +46,7 @@ Zrób kopię `server/secrets.env` i folderu `server/data`.
 | Co | Jak |
 | --- | --- |
 | Backend | Sam. Serwer co 10 minut sprawdza, czy GitHub zbudował nową wersję. Jeśli nowa nie wstanie, wraca do poprzedniej. |
-| Strona | Ręcznie: `sudo ./update.sh web`. Otwarte aplikacje pokażą wtedy „Zainstaluj aktualizację”. |
+| Strona | Ręcznie: `sudo bash update.sh web`. Otwarte aplikacje pokażą wtedy „Zainstaluj aktualizację”. |
 
 Wyłączenie automatu: `sudo systemctl disable --now murphy-chat-update.timer`.
 

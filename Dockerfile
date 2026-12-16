@@ -44,6 +44,11 @@ COPY --from=build \
   /src/target/release/murphy-pushd \
   /src/target/release/murphy-voice-ingress \
   ./
-ENV ROCKET_ADDRESS=0.0.0.0
+# Fewer threads and memory pools: seven programs share one small server
+ENV ROCKET_ADDRESS=0.0.0.0 \
+  ROCKET_WORKERS=2 \
+  TOKIO_WORKER_THREADS=2 \
+  MALLOC_ARENA_MAX=2 \
+  MALLOC_TRIM_THRESHOLD_=131072
 USER nonroot
 CMD ["/app/murphy-delta"]

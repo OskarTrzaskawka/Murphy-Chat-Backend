@@ -76,10 +76,7 @@ lazy_static! {
                 std::mem::size_of::<Error>() as u32
             }
         })
-        // TODO config
-        // .max_capacity(1024 * 1024 * 1024) // Cache up to 1GiB in memory
-        // .max_capacity(512 * 1024 * 1024) // Cache up to 512MiB in memory
-        .max_capacity(2 * 1024 * 1024 * 1024) // Cache up to 2GiB in memory
+        .max_capacity(murphy_config::file_cache_size())
         .time_to_live(Duration::from_secs(5 * 60)) // For up to 5 minutes
         .build();
 }
