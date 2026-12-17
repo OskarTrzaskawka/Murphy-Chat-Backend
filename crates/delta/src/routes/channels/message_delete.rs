@@ -1,5 +1,5 @@
 use murphy_database::{
-    AuditLogEntryAction, Database, User,
+    AuditLogEntryAction, Database, LoggedMessage, User,
     util::{permissions::DatabasePermissionQuery, reference::Reference},
 };
 use murphy_permissions::{ChannelPermission, calculate_channel_permissions};
@@ -26,28 +26,23 @@ pub async fn delete(
     let channel = target.as_channel(db).await?;
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
 
-    let channel = if message.author != user.id {
-        calculate_channel_permissions(&mut query)
-            .await
-            .throw_if_lacking_channel_permission(ChannelPermission::ManageMessages)?;
-
-        Some(channel)
-    } else if message.author == user.id {
-        calculate_channel_permissions(&mut query)
-            .await
-            .throw_if_lacking_channel_permission(ChannelPermission::ViewChannel)?;
-
-        None
-    } else {
-        None
-    };
+    calculate_channel_permissions(&mut query)
+        .await
+        .throw_if_lacking_channel_permission(if message.author == user.id {
+            ChannelPermission::ViewChannel
+        } else {
+            ChannelPermission::ManageMessages
+        })?;
 
     message.delete(db).await?;
 
-    if let Some(server) = channel.and_then(|c| c.server().map(|s| s.to_string())) {
+    if let Some(server) = channel.server() {
+        let logged = LoggedMessage::from(&message);
         AuditLogEntryAction::MessageDelete {
             author: message.author.clone(),
             channel: message.channel.clone(),
+            content: logged.content,
+            files: logged.files,
         }
         .insert(
             db,
@@ -158,7 +153,7 @@ mod test {
 
         assert_eq!(status, Status::NoContent);
         assert!(!message_exists(&harness, &message).await);
-        assert_eq!(message_delete_audit_entries(&harness, &server).await, 0);
+        assert_eq!(message_delete_audit_entries(&harness, &server).await, 1);
     }
 
     #[rocket::async_test]

@@ -72,13 +72,18 @@ impl Message {
     }
 
     /// Bulk delete messages
-    pub async fn bulk_delete(db: &Database, channel: &str, ids: Vec<String>) -> Result<()> {
-        let valid_ids = db
-            .fetch_messages_by_id(&ids)
-            .await?
-            .into_iter()
-            .filter(|msg| msg.channel == channel)
-            .map(|msg| msg.id)
+    /// @returns What has been deleted, the oldest first
+    pub async fn bulk_delete(
+        db: &Database,
+        channel: &str,
+        ids: Vec<String>,
+    ) -> Result<Vec<Message>> {
+        let mut messages = db.fetch_messages_by_id(&ids).await?;
+        messages.retain(|message| message.channel == channel);
+        messages.sort_by(|a, b| a.id.cmp(&b.id));
+        let valid_ids = messages
+            .iter()
+            .map(|message| message.id.clone())
             .collect::<Vec<String>>();
 
         db.delete_messages(channel, &valid_ids).await?;
@@ -88,7 +93,7 @@ impl Message {
         }
         .p(channel.to_string())
         .await;
-        Ok(())
+        Ok(messages)
     }
 
     /// Bulk delete messages by an author since a given time

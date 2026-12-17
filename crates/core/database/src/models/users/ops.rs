@@ -1,6 +1,6 @@
 use murphy_result::Result;
 
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserTag, UserStat};
 
 #[cfg(feature = "mongodb")]
 mod mongodb;
@@ -75,4 +75,7 @@ pub trait AbstractUsers: Sync + Send {
 
     /// Removes all relationships with the user from the list of users
     async fn clear_user_relationships(&self, target_id: &str, user_ids: Vec<String>) -> Result<()>;
+
+    /// Replace the tag of everybody who wears the one of this server, or take it off
+    async fn replace_worn_tags(&self, server_id: &str, tag: Option<&UserTag>) -> Result<()>;
 }

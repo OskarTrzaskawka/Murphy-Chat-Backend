@@ -183,6 +183,7 @@ impl IntoDocumentPath for FieldsServer {
         Some(match self {
             FieldsServer::Banner => "banner",
             FieldsServer::Address => "address",
+            FieldsServer::Tag => "tag",
             FieldsServer::Listing => "listing",
             FieldsServer::Categories => "categories",
             FieldsServer::Description => "description",

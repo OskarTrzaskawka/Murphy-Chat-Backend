@@ -119,6 +119,9 @@ auto_derived_partial!(
         /// Colours and effects
         #[serde(skip_serializing_if = "Option::is_none", default)]
         pub look: Option<UserLook>,
+        /// Tag of a server that they wear
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub tag: Option<UserTag>,
     },
     "PartialUser"
 );
@@ -134,10 +137,21 @@ auto_derived!(
         DisplayName,
         Pronouns,
         Look,
+        Tag,
 
         // internal fields
         Suspension,
         None,
+    }
+
+    /// Copy of the tag of a server, so that nobody has to look up the server
+    pub struct UserTag {
+        pub server: String,
+        pub text: String,
+        pub icon: String,
+        pub colour: String,
+        /// Until when the server has Premium
+        pub until: Timestamp,
     }
 
     /// What the badges that people earn are based on
@@ -338,6 +352,7 @@ impl Default for User {
             entitlements: Default::default(),
             stats: Default::default(),
             look: Default::default(),
+            tag: Default::default(),
         }
     }
 }
@@ -575,6 +590,7 @@ impl User {
             FieldsUser::DisplayName => self.display_name = None,
             FieldsUser::Pronouns => self.pronouns = None,
             FieldsUser::Look => self.look = None,
+            FieldsUser::Tag => self.tag = None,
             FieldsUser::Suspension => self.suspended_until = None,
             FieldsUser::None => {}
         }

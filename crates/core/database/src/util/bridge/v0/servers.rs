@@ -158,6 +158,7 @@ impl crate::Server {
             premium_until: self.premium_until,
             address: self.address,
             listing: self.listing,
+            tag: self.tag,
             approximate_member_count,
         }
     }
@@ -190,6 +191,7 @@ impl From<Server> for crate::Server {
             premium_until: value.premium_until,
             address: value.address,
             listing: value.listing,
+            tag: value.tag,
         }
     }
 }
@@ -219,6 +221,7 @@ impl From<crate::PartialServer> for PartialServer {
             premium_until: value.premium_until,
             address: value.address,
             listing: value.listing,
+            tag: value.tag,
             approximate_member_count: None,
         }
     }
@@ -249,6 +252,7 @@ impl From<PartialServer> for crate::PartialServer {
             premium_until: value.premium_until,
             address: value.address,
             listing: value.listing,
+            tag: value.tag,
         }
     }
 }
@@ -259,6 +263,7 @@ impl From<crate::FieldsServer> for FieldsServer {
             crate::FieldsServer::Banner => FieldsServer::Banner,
             crate::FieldsServer::Address => FieldsServer::Address,
             crate::FieldsServer::Listing => FieldsServer::Listing,
+            crate::FieldsServer::Tag => FieldsServer::Tag,
             crate::FieldsServer::Categories => FieldsServer::Categories,
             crate::FieldsServer::Description => FieldsServer::Description,
             crate::FieldsServer::Icon => FieldsServer::Icon,
@@ -273,6 +278,7 @@ impl From<FieldsServer> for crate::FieldsServer {
             FieldsServer::Banner => crate::FieldsServer::Banner,
             FieldsServer::Address => crate::FieldsServer::Address,
             FieldsServer::Listing => crate::FieldsServer::Listing,
+            FieldsServer::Tag => crate::FieldsServer::Tag,
             FieldsServer::Categories => crate::FieldsServer::Categories,
             FieldsServer::Description => crate::FieldsServer::Description,
             FieldsServer::Icon => crate::FieldsServer::Icon,
@@ -406,9 +412,30 @@ impl From<FieldsRole> for crate::FieldsRole {
 impl From<crate::AuditLogEntryAction> for AuditLogEntryAction {
     fn from(value: crate::AuditLogEntryAction) -> Self {
         match value {
-            crate::AuditLogEntryAction::MessageDelete { author, channel } => {
-                AuditLogEntryAction::MessageDelete { author, channel }
-            }
+            crate::AuditLogEntryAction::MessageDelete {
+                author,
+                channel,
+                content,
+                files,
+            } => AuditLogEntryAction::MessageDelete {
+                author,
+                channel,
+                content,
+                files,
+            },
+            crate::AuditLogEntryAction::MessageEdit {
+                message,
+                author,
+                channel,
+                before,
+                after,
+            } => AuditLogEntryAction::MessageEdit {
+                message,
+                author,
+                channel,
+                before,
+                after,
+            },
             crate::AuditLogEntryAction::BanCreate { user } => {
                 AuditLogEntryAction::BanCreate { user }
             }
@@ -454,9 +481,22 @@ impl From<crate::AuditLogEntryAction> for AuditLogEntryAction {
             crate::AuditLogEntryAction::RolesReorder { before, after } => {
                 AuditLogEntryAction::RolesReorder { before, after }
             }
-            crate::AuditLogEntryAction::MessageBulkDelete { channel, count } => {
-                AuditLogEntryAction::MessageBulkDelete { channel, count }
-            }
+            crate::AuditLogEntryAction::MessageBulkDelete {
+                channel,
+                count,
+                messages,
+            } => AuditLogEntryAction::MessageBulkDelete {
+                channel,
+                count,
+                messages: messages
+                    .into_iter()
+                    .map(|message| LoggedMessage {
+                        author: message.author,
+                        content: message.content,
+                        files: message.files,
+                    })
+                    .collect(),
+            },
             crate::AuditLogEntryAction::ChannelEdit {
                 channel,
                 before,

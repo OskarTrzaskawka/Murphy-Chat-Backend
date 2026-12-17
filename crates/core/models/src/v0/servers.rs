@@ -92,6 +92,10 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub listing: Option<ServerListing>,
 
+        /// Short tag that members can wear next to their name, shown with Murphy Premium
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub tag: Option<ServerTag>,
+
         /// Approximate amount of members in the server
         pub approximate_member_count: usize,
     },
@@ -142,6 +146,17 @@ auto_derived!(
         Banner,
         Address,
         Listing,
+        Tag,
+    }
+
+    /// Short tag of a server
+    pub struct ServerTag {
+        /// Two to four letters or digits
+        pub text: String,
+        /// Name of the picture
+        pub icon: String,
+        /// Colour of the picture, as `#rrggbb`
+        pub colour: String,
     }
 
     /// What a server in the public list is about

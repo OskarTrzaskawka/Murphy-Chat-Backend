@@ -1,6 +1,6 @@
 use iso8601_timestamp::Timestamp;
 use murphy_database::{
-    Database, Message, PartialMessage, User, tasks,
+    AuditLogEntryAction, Database, Message, PartialMessage, User, tasks,
     util::{permissions::DatabasePermissionQuery, reference::Reference},
 };
 use murphy_models::v0::{self, Embed};
@@ -57,6 +57,7 @@ pub async fn edit(
         return Err(create_error!(CannotEditMessage));
     }
 
+    let before = message.content.clone().unwrap_or_default();
     message.edited = Some(Timestamp::now_utc());
     let mut partial = PartialMessage {
         edited: message.edited,
@@ -93,6 +94,27 @@ pub async fn edit(
     partial.embeds = Some(new_embeds);
 
     message.update(db, partial, vec![]).await?;
+
+    // bots change their own messages all the time, that would fill the log
+    if let (Some(server), Some(after), None) = (channel.server(), &edit.content, &user.bot) {
+        if *after != before {
+            AuditLogEntryAction::MessageEdit {
+                message: message.id.clone(),
+                author: user.id.clone(),
+                channel: message.channel.clone(),
+                before: Some(before).filter(|text| !text.is_empty()),
+                after: Some(after.clone()).filter(|text| !text.is_empty()),
+            }
+            .insert(
+                db,
+                server.to_string(),
+                None,
+                user.id.clone(),
+                Some(user.id.clone()),
+            )
+            .await;
+        }
+    }
 
     // Queue up a task for processing embeds if the we have sufficient permissions
     if permissions.has_channel_permission(ChannelPermission::SendEmbeds) {

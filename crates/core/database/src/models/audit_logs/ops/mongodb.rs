@@ -4,6 +4,7 @@ use murphy_result::Result;
 use crate::{AuditLogEntry, AuditLogQuery, MongoDb};
 
 use super::AbstractAuditLogs;
+use crate::util::encryption::data_key;
 
 static COL: &str = "audit_logs";
 
@@ -11,7 +12,17 @@ static COL: &str = "audit_logs";
 impl AbstractAuditLogs for MongoDb {
     /// Inserts an entry into the server's audit log
     async fn insert_audit_log_entry(&self, entry: &AuditLogEntry) -> Result<()> {
-        query!(self, insert_one, COL, entry).map(|_| ())
+        // what people wrote is encrypted, like in the messages themselves
+        let mut entry = entry.clone();
+        let id = entry.id.clone();
+        let key = data_key().await;
+        if let Some((_, texts)) = entry.written() {
+            for text in texts.into_iter().flatten() {
+                *text = key.encrypt(text, &id)?;
+            }
+        }
+
+        query!(self, insert_one, COL, &entry).map(|_| ())
     }
 
     /// Fetches a server's audit logs using the provided query options
@@ -52,7 +63,8 @@ impl AbstractAuditLogs for MongoDb {
             filter.insert("_id", doc);
         };
 
-        self.find_with_options(
+        let mut entries: Vec<AuditLogEntry> = self
+            .find_with_options(
             COL,
             filter,
             FindOptions::builder()
@@ -61,6 +73,17 @@ impl AbstractAuditLogs for MongoDb {
                 .build(),
         )
         .await
-        .map_err(|_| create_database_error!("find", COL))
+        .map_err(|_| create_database_error!("find", COL))?;
+
+        let key = data_key().await;
+        for entry in &mut entries {
+            let id = entry.id.clone();
+            if let Some((_, texts)) = entry.written() {
+                for text in texts.into_iter().flatten() {
+                    *text = key.decrypt(text, &id);
+                }
+            }
+        }
+        Ok(entries)
     }
 }

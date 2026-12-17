@@ -1,4 +1,5 @@
 mod listing;
+mod tag;
 mod model;
 mod ops;
 

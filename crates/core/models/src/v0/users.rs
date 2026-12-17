@@ -90,6 +90,10 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub look: Option<UserLook>,
 
+        /// Tag of a server that they wear next to their name
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub tag: Option<UserTag>,
+
         /// Current session user's relationship with this user
         pub relationship: RelationshipStatus,
         /// Whether this user is currently online
@@ -109,9 +113,25 @@ auto_derived!(
         DisplayName,
         Pronouns,
         Look,
+        Tag,
 
         /// Internal field, ignore this.
         Internal,
+    }
+
+    /// Tag of a server, worn by one of its members
+    pub struct UserTag {
+        /// Id of the server
+        pub server: String,
+        pub text: String,
+        pub icon: String,
+        pub colour: String,
+    }
+
+    /// Which tag to wear
+    pub struct DataWearTag {
+        /// Id of a server that the user is a member of
+        pub server: String,
     }
 
     /// User's relationship with another user (or themselves)

@@ -1,12 +1,16 @@
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use iso8601_timestamp::Timestamp;
 use murphy_config::config;
 use ulid::Ulid;
 
-use crate::{Database, PartialChannel, PartialMember, PartialRole, PartialServer, User, PartialEmoji};
+use crate::util::permissions::DatabasePermissionQuery;
+use crate::{Database, Message, Server, PartialChannel, PartialMember, PartialRole, PartialServer, User, PartialEmoji};
 use murphy_models::v0;
-use murphy_permissions::OverrideField;
+use murphy_permissions::{calculate_channel_permissions, ChannelPermission, OverrideField};
 use murphy_result::Result;
 
 auto_derived!(
@@ -40,10 +44,28 @@ auto_derived!(
         MessageDelete {
             author: String,
             channel: String,
+            /// Missing when it had no text, or when whoever asks may not read the channel
+            #[serde(skip_serializing_if = "Option::is_none", default)]
+            content: Option<String>,
+            /// How many files it had
+            #[serde(default)]
+            files: usize,
+        },
+        /// Somebody changed what they had written
+        MessageEdit {
+            message: String,
+            author: String,
+            channel: String,
+            #[serde(skip_serializing_if = "Option::is_none", default)]
+            before: Option<String>,
+            #[serde(skip_serializing_if = "Option::is_none", default)]
+            after: Option<String>,
         },
         MessageBulkDelete {
             channel: String,
             count: usize,
+            #[serde(default)]
+            messages: Vec<LoggedMessage>,
         },
         MessagePin {
             message: String,
@@ -141,6 +163,15 @@ auto_derived!(
         },
     }
 
+    /// Message that was deleted together with others
+    pub struct LoggedMessage {
+        pub author: String,
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub content: Option<String>,
+        #[serde(default)]
+        pub files: usize,
+    }
+
     /// Audit Log Query
     pub struct AuditLogQuery {
         /// Filter by who ran the action
@@ -205,7 +236,89 @@ impl AuditLogEntryAction {
     }
 }
 
+impl From<&Message> for LoggedMessage {
+    fn from(message: &Message) -> Self {
+        LoggedMessage {
+            author: message.author.clone(),
+            content: message.content.clone().filter(|text| !text.is_empty()),
+            files: message.attachments.as_ref().map(Vec::len).unwrap_or_default(),
+        }
+    }
+}
+
 impl AuditLogEntry {
+    /// Channel and text of the messages that this entry is about
+    pub fn written(&mut self) -> Option<(&str, Vec<&mut Option<String>>)> {
+        match &mut self.action {
+            AuditLogEntryAction::MessageDelete {
+                channel, content, ..
+            } => Some((channel, vec![content])),
+            AuditLogEntryAction::MessageEdit {
+                channel,
+                before,
+                after,
+                ..
+            } => Some((channel, vec![before, after])),
+            AuditLogEntryAction::MessageBulkDelete {
+                channel, messages, ..
+            } => Some((
+                channel,
+                messages
+                    .iter_mut()
+                    .map(|message| &mut message.content)
+                    .collect(),
+            )),
+            _ => None,
+        }
+    }
+
+    /// Take out what was written in channels that this person can't read
+    ///
+    /// Whoever may see the log can see who deleted something there, but not
+    /// what it said. Once a channel is gone only the owner can.
+    pub async fn hide_unreadable(
+        db: &Database,
+        server: &Server,
+        user: &User,
+        entries: &mut [Self],
+    ) -> Result<()> {
+        let mut readable: HashMap<String, bool> = HashMap::new();
+
+        for entry in entries {
+            let Some((channel, texts)) = entry.written() else {
+                continue;
+            };
+
+            let may_read = match readable.get(channel) {
+                Some(may_read) => *may_read,
+                None => {
+                    let may_read = match db.fetch_channel(channel).await {
+                        Ok(channel) => {
+                            let mut query = DatabasePermissionQuery::new(db, user)
+                                .server(server)
+                                .channel(&channel);
+                            let permissions = calculate_channel_permissions(&mut query).await;
+                            permissions.has_channel_permission(ChannelPermission::ViewChannel)
+                                && permissions
+                                    .has_channel_permission(ChannelPermission::ReadMessageHistory)
+                        }
+                        Err(_) => server.owner == user.id,
+                    };
+                    readable.insert(channel.to_string(), may_read);
+                    may_read
+                }
+            };
+
+            if !may_read {
+                for text in texts {
+                    *text = None;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
     /// Fetches the corrasponding users and members for each audit log entry
     pub async fn with_users(
         db: &Database,
@@ -220,6 +333,9 @@ impl AuditLogEntry {
 
             match &entry.action {
                 AuditLogEntryAction::MessageDelete { author, .. } => {
+                    user_ids.insert(author.clone());
+                }
+                AuditLogEntryAction::MessageEdit { author, .. } => {
                     user_ids.insert(author.clone());
                 }
                 AuditLogEntryAction::BanCreate { user } => {
@@ -246,7 +362,9 @@ impl AuditLogEntry {
                 AuditLogEntryAction::RoleCreate { .. } => {}
                 AuditLogEntryAction::RoleDelete { .. } => {}
                 AuditLogEntryAction::RolesReorder { .. } => {}
-                AuditLogEntryAction::MessageBulkDelete { .. } => {}
+                AuditLogEntryAction::MessageBulkDelete { messages, .. } => {
+                    user_ids.extend(messages.iter().map(|message| message.author.clone()));
+                }
                 AuditLogEntryAction::ChannelEdit { .. } => {}
                 AuditLogEntryAction::ChannelRolePermissionsEdit { .. } => {}
                 AuditLogEntryAction::ChannelDelete { .. } => {}

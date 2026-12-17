@@ -81,6 +81,10 @@ auto_derived_partial!(
         /// How this server appears in the public list
         #[serde(skip_serializing_if = "Option::is_none")]
         pub listing: Option<v0::ServerListing>,
+
+        /// Tag that members can wear, it shows for as long as there is Premium
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub tag: Option<v0::ServerTag>,
     },
     "PartialServer"
 );
@@ -170,6 +174,7 @@ auto_derived!(
         Banner,
         Address,
         Listing,
+        Tag,
     }
 
     /// Optional fields on server object
@@ -227,6 +232,7 @@ impl Server {
                         vec![],
                     )
                     .await?;
+                server.refresh_worn_tags(db).await?;
             }
         }
 
@@ -280,6 +286,7 @@ impl Server {
             premium_until: owner.premium_until().await,
             address: None,
             listing: None,
+            tag: None,
         };
 
         let channels: Vec<Channel> = if create_default_channels {
@@ -339,6 +346,7 @@ impl Server {
         .p(self.id.clone())
         .await;
 
+        db.replace_worn_tags(&self.id, None).await?;
         db.delete_server(&self.id).await
     }
 
@@ -352,6 +360,7 @@ impl Server {
             FieldsServer::Banner => self.banner = None,
             FieldsServer::Address => self.address = None,
             FieldsServer::Listing => self.listing = None,
+            FieldsServer::Tag => self.tag = None,
         }
     }
 
@@ -374,6 +383,7 @@ impl Server {
                 nsfw,
                 analytics,
                 discoverable,
+                (FieldsServer::Tag) tag,
             )
         );
 

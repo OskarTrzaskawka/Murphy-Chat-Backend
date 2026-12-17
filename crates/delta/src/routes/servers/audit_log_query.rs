@@ -41,7 +41,7 @@ pub async fn query(
         limit,
     } = options;
 
-    let audit_logs = db
+    let mut audit_logs = db
         .get_server_audit_logs(
             &server.id,
             AuditLogQuery {
@@ -55,6 +55,7 @@ pub async fn query(
         )
         .await?;
 
+    AuditLogEntry::hide_unreadable(db, &server, &user, &mut audit_logs).await?;
     let (users, members) = AuditLogEntry::with_users(db, &server.id, &user, &audit_logs).await?;
 
     Ok(Json(v0::AuditLogQueryResponse {
@@ -63,6 +64,9 @@ pub async fn query(
         members,
     }))
 }
+
+#[cfg(test)]
+mod message_test;
 
 #[cfg(test)]
 mod test {

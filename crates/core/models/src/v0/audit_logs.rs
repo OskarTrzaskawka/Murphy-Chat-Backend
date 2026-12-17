@@ -27,10 +27,28 @@ auto_derived!(
         MessageDelete {
             author: String,
             channel: String,
+            /// Missing when it had no text, or when whoever asks may not read the channel
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+            content: Option<String>,
+            /// How many files it had
+            #[cfg_attr(feature = "serde", serde(default))]
+            files: usize,
+        },
+        /// Somebody changed what they had written
+        MessageEdit {
+            message: String,
+            author: String,
+            channel: String,
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+            before: Option<String>,
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+            after: Option<String>,
         },
         MessageBulkDelete {
             channel: String,
             count: usize,
+            #[cfg_attr(feature = "serde", serde(default))]
+            messages: Vec<LoggedMessage>,
         },
         MessagePin {
             message: String,
@@ -126,6 +144,15 @@ auto_derived!(
             emoji: String,
             name: String,
         },
+    }
+
+    /// Message that was deleted together with others
+    pub struct LoggedMessage {
+        pub author: String,
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+        pub content: Option<String>,
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub files: usize,
     }
 
     /// Audit log query filters

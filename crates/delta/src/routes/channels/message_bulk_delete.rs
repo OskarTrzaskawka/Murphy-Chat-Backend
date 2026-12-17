@@ -54,12 +54,17 @@ pub async fn bulk_delete_messages(
         .await
         .throw_if_lacking_channel_permission(ChannelPermission::ManageMessages)?;
 
-    Message::bulk_delete(db, target.id, options.ids.clone()).await?;
+    let deleted = Message::bulk_delete(db, target.id, options.ids).await?;
+
+    if deleted.is_empty() {
+        return Ok(EmptyResponse);
+    }
 
     if let Some(server) = channel.server() {
         AuditLogEntryAction::MessageBulkDelete {
             channel: channel.id().to_string(),
-            count: options.ids.len(),
+            count: deleted.len(),
+            messages: deleted.iter().map(Into::into).collect(),
         }
         .insert(db, server.to_string(), reason, user.id, None)
         .await;

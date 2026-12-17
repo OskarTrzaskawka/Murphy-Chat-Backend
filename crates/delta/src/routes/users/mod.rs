@@ -17,6 +17,7 @@ mod open_dm;
 mod remove_friend;
 mod send_friend_request;
 mod unblock_user;
+mod wear_tag;
 
 pub fn routes() -> (Vec<Route>, OpenApi) {
     openapi_get_routes_spec![
@@ -26,6 +27,7 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         fetch_user::fetch,
         fetch_user_flags::fetch_user_flags,
         edit_user::edit,
+        wear_tag::wear_tag,
         change_username::change_username,
         get_default_avatar::default_avatar,
         fetch_profile::profile,

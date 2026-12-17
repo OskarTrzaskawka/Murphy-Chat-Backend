@@ -351,6 +351,9 @@ impl Member {
         silent: bool,
     ) -> Result<()> {
         db.soft_delete_member(&self.id).await?;
+        if let Err(error) = User::take_off_tag(db, &self.id.user, &self.id.server).await {
+            warn!("Could not take the tag off {}: {error:?}", self.id.user);
+        }
 
         EventV1::ServerMemberLeave {
             id: self.id.server.to_string(),

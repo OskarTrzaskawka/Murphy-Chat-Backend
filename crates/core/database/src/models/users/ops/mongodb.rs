@@ -6,7 +6,7 @@ use murphy_result::Result;
 use crate::DocumentId;
 use crate::IntoDocumentPath;
 use crate::MongoDb;
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserTag, UserStat};
 
 use super::AbstractUsers;
 
@@ -427,6 +427,21 @@ impl AbstractUsers for MongoDb {
             .map(|_| ())
             .map_err(|_| create_database_error!("bulk_write", COL))
     }
+
+    /// Replace the tag of everybody who wears the one of this server, or take it off
+    async fn replace_worn_tags(&self, server_id: &str, tag: Option<&UserTag>) -> Result<()> {
+        let change = match tag {
+            Some(tag) => doc! {
+                "$set": { "tag": bson::to_bson(tag).map_err(|_| create_error!(InternalError))? }
+            },
+            None => doc! { "$unset": { "tag": 1 } },
+        };
+        self.col::<User>(COL)
+            .update_many(doc! { "tag.server": server_id }, change)
+            .await
+            .map(|_| ())
+            .map_err(|_| create_database_error!("update_many", COL))
+    }
 }
 
 impl IntoDocumentPath for FieldsUser {
@@ -440,6 +455,7 @@ impl IntoDocumentPath for FieldsUser {
             FieldsUser::DisplayName => "display_name",
             FieldsUser::Pronouns => "pronouns",
             FieldsUser::Look => "look",
+            FieldsUser::Tag => "tag",
             FieldsUser::Suspension => "suspended_until",
             FieldsUser::None => "none",
         })

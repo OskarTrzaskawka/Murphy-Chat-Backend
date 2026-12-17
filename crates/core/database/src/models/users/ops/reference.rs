@@ -1,7 +1,7 @@
 use murphy_models::v0::SYSTEM_USER_ID;
 use murphy_result::Result;
 
-use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserStat};
+use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserTag, UserStat};
 use crate::{ReferenceDb, Relationship};
 
 use super::AbstractUsers;
@@ -239,6 +239,16 @@ impl AbstractUsers for ReferenceDb {
             }
         }
 
+        Ok(())
+    }
+
+    /// Replace the tag of everybody who wears the one of this server, or take it off
+    async fn replace_worn_tags(&self, server_id: &str, tag: Option<&UserTag>) -> Result<()> {
+        for user in self.users.lock().await.values_mut() {
+            if user.tag.as_ref().is_some_and(|worn| worn.server == server_id) {
+                user.tag = tag.cloned();
+            }
+        }
         Ok(())
     }
 }

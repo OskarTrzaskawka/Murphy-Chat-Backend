@@ -63,6 +63,7 @@ impl crate::User {
 
         let badges = self.get_badges().await;
         let (awards, look) = (self.awards().await, self.active_look().await);
+        let tag = self.active_tag();
 
         User {
             username: self.username,
@@ -103,6 +104,7 @@ impl crate::User {
             bot: self.bot.map(|bot| bot.into()),
             awards,
             look,
+            tag,
             relationship,
             id: self.id,
         }
@@ -141,6 +143,7 @@ impl crate::User {
 
         let badges = self.get_badges().await;
         let (awards, look) = (self.awards().await, self.active_look().await);
+        let tag = self.active_tag();
 
         User {
             username: self.username,
@@ -169,6 +172,7 @@ impl crate::User {
             bot: self.bot.map(|bot| bot.into()),
             awards,
             look,
+            tag,
             relationship,
             id: self.id,
         }
@@ -178,6 +182,7 @@ impl crate::User {
     pub async fn into_known_static(self, is_online: bool) -> User {
         let badges = self.get_badges().await;
         let (awards, look) = (self.awards().await, self.active_look().await);
+        let tag = self.active_tag();
 
         User {
             username: self.username,
@@ -201,6 +206,7 @@ impl crate::User {
             bot: self.bot.map(|bot| bot.into()),
             awards,
             look,
+            tag,
             relationship: RelationshipStatus::None, // events client will populate this from cache
             id: self.id,
         }
@@ -209,6 +215,7 @@ impl crate::User {
     pub async fn into_self(self, force_online: bool) -> User {
         let badges = self.get_badges().await;
         let (awards, look) = (self.awards().await, self.active_look().await);
+        let tag = self.active_tag();
 
         User {
             username: self.username,
@@ -240,6 +247,7 @@ impl crate::User {
             bot: self.bot.map(|bot| bot.into()),
             awards,
             look,
+            tag,
             relationship: RelationshipStatus::User,
             id: self.id,
         }
@@ -275,6 +283,7 @@ impl From<User> for crate::User {
             entitlements: None,
             stats: None,
             look: value.look.map(Into::into),
+            tag: None,
         }
     }
 }
@@ -300,6 +309,7 @@ impl From<crate::PartialUser> for PartialUser {
             bot: value.bot.map(|bot| bot.into()),
             awards: None,
             look: value.look.map(Into::into),
+            tag: value.tag.map(Into::into),
             relationship: None,
             online: None,
             id: value.id,
@@ -318,6 +328,7 @@ impl From<FieldsUser> for crate::FieldsUser {
             FieldsUser::DisplayName => crate::FieldsUser::DisplayName,
             FieldsUser::Pronouns => crate::FieldsUser::Pronouns,
             FieldsUser::Look => crate::FieldsUser::Look,
+            FieldsUser::Tag => crate::FieldsUser::Tag,
 
             FieldsUser::Internal => crate::FieldsUser::None,
         }
@@ -335,6 +346,7 @@ impl From<crate::FieldsUser> for FieldsUser {
             crate::FieldsUser::DisplayName => FieldsUser::DisplayName,
             crate::FieldsUser::Pronouns => FieldsUser::Pronouns,
             crate::FieldsUser::Look => FieldsUser::Look,
+            crate::FieldsUser::Tag => FieldsUser::Tag,
 
             crate::FieldsUser::Suspension => FieldsUser::Internal,
             crate::FieldsUser::None => FieldsUser::Internal,
