@@ -20,6 +20,7 @@ mod safety;
 mod servers;
 mod session;
 mod sync;
+mod team;
 mod users;
 mod webhooks;
 
@@ -72,7 +73,10 @@ pub fn mount(config: Settings, mut rocket: Rocket<Build>) -> Rocket<Build> {
     }
 
     // intentionally leave machine-to-machine-only routes out of the OpenAPI docs
-    rocket.mount("/internal", internal::routes())
+    // and the panel of our own team
+    rocket
+        .mount("/internal", internal::routes())
+        .mount("/team", team::routes())
 }
 
 fn custom_openapi_spec() -> OpenApi {

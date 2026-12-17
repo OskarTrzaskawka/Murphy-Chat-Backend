@@ -70,18 +70,19 @@ impl User {
 
     /// Unsuspend the user
     pub async fn unsuspend(&mut self, db: &Database) -> Result<()> {
+        let mut account = db.fetch_account(&self.id).await?;
+        account.disabled = false;
+        account.save(db).await?;
+
         self.update(
             db,
             PartialUser {
                 flags: Some(0),
-                suspended_until: None,
                 ..Default::default()
             },
-            vec![],
+            vec![FieldsUser::Suspension],
         )
-        .await?;
-
-        unimplemented!()
+        .await
     }
 
     /// Permanently ban the user

@@ -1,6 +1,6 @@
 use murphy_database::util::permissions::DatabasePermissionQuery;
 use murphy_database::{util::reference::Reference, Database, User};
-use murphy_database::{Member, PartialMember, PartialRole, Role, AMQP, AuditLogEntryAction};
+use murphy_database::{UNVERIFIED_SERVERS, Member, PartialMember, PartialRole, Role, AMQP, AuditLogEntryAction};
 use murphy_database::voice::{sync_voice_permissions, VoiceClient};
 use murphy_models::v0;
 use murphy_permissions::{
@@ -41,6 +41,14 @@ pub async fn invite_bot(
 
     match dest.into_inner() {
         v0::InviteBotDestination::Server { server } => {
+            // Bots that nobody has checked stay small, so a raid can't get far
+            if !bot.verified
+                && db.fetch_all_memberships(&bot.id).await?.len() as u32 >= UNVERIFIED_SERVERS
+                && !bot.is_official(db).await?
+            {
+                return Err(create_error!(BotNotVerified));
+            }
+
             let mut server = db.fetch_server(&server).await?;
 
             let mut query = DatabasePermissionQuery::new(db, &user).server(&server);

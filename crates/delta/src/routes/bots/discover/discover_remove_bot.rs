@@ -1,4 +1,4 @@
-use murphy_database::{util::reference::Reference, Database, DiscoverRequestType, PartialBot, User};
+use murphy_database::{util::reference::Reference, Database, DiscoverRequestType, FieldsBot, PartialBot, User};
 use murphy_result::{create_error, Result};
 use rocket::State;
 use rocket_empty::EmptyResponse;
@@ -28,7 +28,7 @@ pub async fn discover_remove_bot(
             discoverable: Some(false),
             ..Default::default()
         },
-        vec![],
+        vec![FieldsBot::ListingRequest],
     )
     .await
     .map(|_| EmptyResponse)

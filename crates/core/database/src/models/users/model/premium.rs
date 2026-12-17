@@ -204,6 +204,52 @@ impl User {
         }
     }
 
+    /// Give somebody an entitlement, for example Murphy Premium. A time in the
+    /// past takes it away.
+    /// @returns What is stored afterwards, which is newer than the given one if
+    /// that one came too late
+    pub async fn grant(db: &Database, id: &str, entitlement: Entitlement) -> Result<Entitlement> {
+        let stored = db
+            .set_user_entitlement(id, &entitlement)
+            .await
+            .map_err(|error| match error.error_type {
+                ErrorType::NotFound => create_error!(UnknownUser),
+                _ => error,
+            })?;
+
+        if stored.revision != entitlement.revision {
+            info!(
+                "Ignored stale {} entitlement for {id} (revision {} <= {})",
+                entitlement.key.slug(),
+                entitlement.revision,
+                stored.revision
+            );
+            return Ok(stored);
+        }
+
+        let user = db.fetch_user(id).await?;
+        EventV1::EntitlementsUpdate {
+            entitlements: user
+                .active_entitlements()
+                .await
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        }
+        .p(id.to_string())
+        .await;
+
+        // the next renewal tries again, so this must not fail the request
+        if let Err(error) = Server::sync_premium(db, &user).await {
+            warn!("Could not share Premium with the servers of {id}: {error:?}");
+        }
+        if let Err(error) = Member::sync_automatic_roles(db, &user).await {
+            warn!("Could not update the roles of {id}: {error:?}");
+        }
+
+        Ok(stored)
+    }
+
     /// Gets the user's badges along with calculating any dynamic badges
     pub async fn get_badges(&self) -> u32 {
         let config = config().await;

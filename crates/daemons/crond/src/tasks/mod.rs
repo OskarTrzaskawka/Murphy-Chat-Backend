@@ -1,6 +1,7 @@
 pub mod delete_accounts;
 pub mod delete_unverified_accounts;
 pub mod acks;
+pub mod end_suspensions;
 pub mod file_deletion;
 pub mod prune_dangling_files;
 pub mod prune_members;

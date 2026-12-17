@@ -16,6 +16,7 @@ impl crate::Bot {
             privacy_policy_url: self.privacy_policy_url,
             terms_of_service_url: self.terms_of_service_url,
             default_permissions: self.default_permissions,
+            verified: self.verified,
         }
     }
 }
@@ -44,15 +45,6 @@ impl From<FieldsBot> for crate::FieldsBot {
         match value {
             FieldsBot::InteractionsURL => crate::FieldsBot::InteractionsURL,
             FieldsBot::Token => crate::FieldsBot::Token,
-        }
-    }
-}
-
-impl From<crate::FieldsBot> for FieldsBot {
-    fn from(value: crate::FieldsBot) -> Self {
-        match value {
-            crate::FieldsBot::InteractionsURL => FieldsBot::InteractionsURL,
-            crate::FieldsBot::Token => FieldsBot::Token,
         }
     }
 }

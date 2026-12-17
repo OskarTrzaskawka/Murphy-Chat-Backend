@@ -5,6 +5,9 @@ use crate::{Bot, Database, DiscoverRequestType};
 
 /// Servers that have to use a bot before it can be in the public list
 pub const LISTING_SERVERS: u32 = 5;
+/// Servers that may use a bot which nobody on our team has checked, so that it
+/// can't do much harm if it turns out to be there for raids
+pub const UNVERIFIED_SERVERS: u32 = 20;
 
 impl Bot {
     /// Whether this bot belongs to the Murphy team
@@ -23,7 +26,14 @@ impl Bot {
         let grown = servers >= LISTING_SERVERS || self.is_official(db).await?;
 
         Ok(v0::BotListingStatus {
-            listed: self.discoverable && self.public && has_avatar && self.listing.is_some(),
+            listed: self.discoverable
+                && self.verified
+                && self.public
+                && has_avatar
+                && self.listing.is_some(),
+            verified: self.verified,
+            request: self.listing_request.clone(),
+            answer: self.listing_answer.clone(),
             qualifies: !banned && self.public && has_avatar && grown,
             banned,
             public: self.public,

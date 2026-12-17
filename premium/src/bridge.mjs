@@ -108,6 +108,24 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
     return user._id;
   }
 
+  /**
+   * Tell the chat whose Discord account this is, so that its owner can let
+   * people into the team by their id on Discord. Nothing here depends on it.
+   */
+  async function tellChat(chatId, discordId) {
+    try {
+      await call(
+        `${config.chatApi}/internal/users/${chatId}/discord${discordId ? `/${discordId}` : ""}`,
+        {
+          method: discordId ? "PUT" : "DELETE",
+          headers: { Authorization: `Bearer ${config.chatSecret}` },
+        },
+      );
+    } catch (error) {
+      console.error("The chat doesn't know about a Discord account:", error.message);
+    }
+  }
+
   async function setAccess(chatId, until, since) {
     await call(
       `${config.chatApi}/internal/users/${chatId}/entitlements/${ENTITLEMENT_KEY}`,
@@ -171,6 +189,7 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
   async function syncAll() {
     let failed = 0;
     for (const link of store.all()) {
+      await tellChat(link.chatId, link.discordId);
       try {
         await sync(link);
       } catch (error) {
@@ -294,6 +313,7 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
       if (link) {
         if (link.plan) await setAccess(link.chatId, now() - 1_000, link.since ?? now());
         store.remove(link.chatId);
+        await tellChat(link.chatId);
       }
       return status(null);
     },
@@ -334,6 +354,7 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
 
     const previous = store.byChat(attempt.chatId);
     const link = connect(attempt.chatId, person);
+    await tellChat(attempt.chatId, person.id);
 
     // access from a previously linked Discord account must not carry over
     if (previous?.plan && previous.discordId !== person.id)
@@ -402,6 +423,7 @@ export function createBridge({ config, store, fetch = globalThis.fetch, now = Da
 
     const chatId = link?.chatId ?? result.login.user_id;
     // Premium is there from the first second, but a slow bot must not block logging in
+    if (chatId) await tellChat(chatId, person.id);
     if (chatId && result.login.result === "Success")
       await sync(connect(chatId, person)).catch((error) =>
         console.error("Sync at login failed:", error.message),

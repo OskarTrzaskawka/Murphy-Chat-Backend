@@ -1,4 +1,4 @@
-use murphy_database::{util::reference::Reference, Database, PartialBot, User};
+use murphy_database::{util::reference::Reference, Database, FieldsBot, PartialBot, User};
 use murphy_models::v0;
 use murphy_result::{create_error, Result};
 use rocket::{serde::json::Json, State};
@@ -6,8 +6,8 @@ use validator::Validate;
 
 /// # Add bot to the public list
 ///
-/// It appears at once if it meets all requirements. Doing this again changes
-/// how it is listed.
+/// Somebody on the Murphy team checks it first. Doing this again asks for a
+/// change, and until then the list shows what it did before.
 #[openapi(tag = "Discover")]
 #[put("/<bot>/discover", data = "<data>")]
 pub async fn discover_add_bot(
@@ -55,16 +55,27 @@ pub async fn discover_add_bot(
         return Err(create_error!(InvalidOperation));
     }
 
-    bot.update(
-        db,
-        PartialBot {
-            discoverable: Some(true),
-            listing: Some(data),
-            ..Default::default()
-        },
-        vec![],
-    )
-    .await?;
+    // bots of our own team don't have to wait for themselves
+    let (partial, remove) = if bot.is_official(db).await? {
+        (
+            PartialBot {
+                discoverable: Some(true),
+                verified: Some(true),
+                listing: Some(data),
+                ..Default::default()
+            },
+            vec![FieldsBot::ListingRequest, FieldsBot::ListingAnswer],
+        )
+    } else {
+        (
+            PartialBot {
+                listing_request: Some(data),
+                ..Default::default()
+            },
+            vec![FieldsBot::ListingAnswer],
+        )
+    };
+    bot.update(db, partial, remove).await?;
 
     Ok(Json(bot.listing_status(db).await?))
 }

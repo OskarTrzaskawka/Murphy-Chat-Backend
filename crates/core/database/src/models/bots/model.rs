@@ -46,6 +46,15 @@ auto_derived_partial!(
         /// How this bot appears in the public list
         #[serde(skip_serializing_if = "Option::is_none")]
         pub listing: Option<v0::BotListing>,
+        /// What its owner wants to show instead, until somebody has checked it
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub listing_request: Option<v0::BotListing>,
+        /// Why the last request was turned down
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub listing_answer: Option<String>,
+        /// Whether somebody on our team has checked it
+        #[serde(skip_serializing_if = "crate::if_false", default)]
+        pub verified: bool,
     },
     "PartialBot"
 );
@@ -55,6 +64,8 @@ auto_derived!(
     pub enum FieldsBot {
         Token,
         InteractionsURL,
+        ListingRequest,
+        ListingAnswer,
     }
 );
 
@@ -74,6 +85,9 @@ impl Default for Bot {
             privacy_policy_url: Default::default(),
             flags: Default::default(),
             listing: Default::default(),
+            listing_request: Default::default(),
+            listing_answer: Default::default(),
+            verified: Default::default(),
         }
     }
 }
@@ -135,6 +149,8 @@ impl Bot {
             FieldsBot::InteractionsURL => {
                 self.interactions_url = String::new();
             }
+            FieldsBot::ListingRequest => self.listing_request = None,
+            FieldsBot::ListingAnswer => self.listing_answer = None,
         }
     }
 

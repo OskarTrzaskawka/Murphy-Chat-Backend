@@ -57,7 +57,7 @@ async fn public_list() {
     assert!(!status.qualifies && !status.listed && !status.public);
     assert_eq!((status.servers, status.servers_needed), (0, 5));
 
-    // bots of our team don't have to wait
+    // bots of our own team aren't checked by anybody else
     let badge = PartialUser {
         badges: Some(1),
         ..Default::default()

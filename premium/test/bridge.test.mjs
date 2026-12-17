@@ -18,6 +18,8 @@ async function setup(options = {}) {
     person: { id: DISCORD, username: "kuba", global_name: "Kuba" },
     grants: [],
     logins: [],
+    /** Which Discord account the chat knows for whom */
+    known: {},
     /** What the chat backend answers to a login */
     chat: () => ({ result: "Success", _id: "s", token: "new-token", user_id: OLA }),
     botDown: false,
@@ -33,6 +35,13 @@ async function setup(options = {}) {
     if (host === "chat" && pathname === "/users/@me") {
       const id = sessions[init.headers["X-Session-Token"]];
       return id ? json({ _id: id }) : json({}, 401);
+    }
+    if (host === "chat" && /^\/internal\/users\/\w+\/discord/.test(pathname)) {
+      assert.equal(auth, "Bearer chat-secret");
+      const [, , , chatId, , discordId] = pathname.split("/");
+      if (init.method === "PUT") world.known[chatId] = discordId;
+      else delete world.known[chatId];
+      return json(null, 204);
     }
     if (host === "chat" && pathname.startsWith("/internal/users/")) {
       assert.equal(auth, "Bearer chat-secret");

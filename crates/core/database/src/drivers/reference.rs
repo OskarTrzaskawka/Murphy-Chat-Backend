@@ -4,9 +4,9 @@ use futures::lock::Mutex;
 
 use crate::{
     Account, AccountInvite, AuditLogEntry, Bot, Channel, ChannelCompositeKey, ChannelUnread,
-    DiscoverBan, DiscoverRequest, DiscoverRequestType, Emoji, File, FileHash, Invite, MFATicket,
+    DiscordLink, DiscoverBan, DiscoverRequest, DiscoverRequestType, Emoji, File, FileHash, Invite, MFATicket,
     Member, MemberCompositeKey, Message, NotificationSetting, PolicyChange, RatelimitEvent, Report, Server, ServerBan,
-    Session, Snapshot, User, UserSettings, Webhook,
+    Session, Snapshot, TeamLogEntry, TeamMember, User, UserSettings, Webhook,
 };
 
 database_derived!(
@@ -42,5 +42,8 @@ database_derived!(
         pub account_invites: Arc<Mutex<HashMap<String, AccountInvite>>>,
         pub sessions: Arc<Mutex<HashMap<String, Session>>>,
         pub tickets: Arc<Mutex<HashMap<String, MFATicket>>>,
+        pub team: Arc<Mutex<HashMap<String, TeamMember>>>,
+        pub team_log: Arc<Mutex<HashMap<String, TeamLogEntry>>>,
+        pub discord_links: Arc<Mutex<HashMap<String, DiscordLink>>>,
     }
 );

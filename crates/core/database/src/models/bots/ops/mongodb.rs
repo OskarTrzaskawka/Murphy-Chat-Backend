@@ -91,6 +91,8 @@ impl IntoDocumentPath for FieldsBot {
     fn as_path(&self) -> Option<&'static str> {
         match self {
             FieldsBot::InteractionsURL => Some("interactions_url"),
+            FieldsBot::ListingRequest => Some("listing_request"),
+            FieldsBot::ListingAnswer => Some("listing_answer"),
             FieldsBot::Token => None,
         }
     }

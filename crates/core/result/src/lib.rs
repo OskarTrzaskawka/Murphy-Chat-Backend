@@ -167,6 +167,8 @@ pub enum ErrorType {
     IsBot,
     IsNotBot,
     BotIsPrivate,
+    /// It can only join more servers once our team has checked it
+    BotNotVerified,
 
     // ? User safety related errors
     CannotReportYourself,

@@ -1,8 +1,6 @@
-use murphy_database::{
-    Database, Entitlement, Member, Server, events::client::EventV1, iso8601_timestamp::Timestamp,
-};
+use murphy_database::{Database, Entitlement, User, iso8601_timestamp::Timestamp};
 use murphy_models::v0;
-use murphy_result::{ErrorType, Result, create_error};
+use murphy_result::{Result, create_error};
 use rocket::{State, serde::json::Json};
 
 use crate::util::entitlement_issuer::EntitlementIssuer;
@@ -41,42 +39,7 @@ pub async fn set_entitlement(
         updated_at: Timestamp::now_utc(),
     };
 
-    let stored = db
-        .set_user_entitlement(user_id, &entitlement)
-        .await
-        .map_err(|error| match error.error_type {
-            ErrorType::NotFound => create_error!(UnknownUser),
-            _ => error,
-        })?;
-
-    if stored.revision != entitlement.revision {
-        info!(
-            "Ignored stale {} entitlement for {user_id} (revision {} <= {})",
-            key.slug(),
-            entitlement.revision,
-            stored.revision
-        );
-    } else {
-        let user = db.fetch_user(user_id).await?;
-        EventV1::EntitlementsUpdate {
-            entitlements: user
-                .active_entitlements()
-                .await
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-        }
-        .p(user_id.to_string())
-        .await;
-
-        // the next renewal tries again, so this must not fail the request
-        if let Err(error) = Server::sync_premium(db, &user).await {
-            warn!("Could not share Premium with the servers of {user_id}: {error:?}");
-        }
-        if let Err(error) = Member::sync_automatic_roles(db, &user).await {
-            warn!("Could not update the roles of {user_id}: {error:?}");
-        }
-    }
+    let stored = User::grant(db, user_id, entitlement).await?;
 
     Ok(Json(stored.into()))
 }

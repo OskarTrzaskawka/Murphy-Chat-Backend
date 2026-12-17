@@ -20,6 +20,7 @@ mod server_bans;
 mod server_members;
 mod servers;
 mod sessions;
+mod team;
 mod user_settings;
 mod users;
 
@@ -45,5 +46,6 @@ pub use server_bans::*;
 pub use server_members::*;
 pub use servers::*;
 pub use sessions::*;
+pub use team::*;
 pub use user_settings::*;
 pub use users::*;

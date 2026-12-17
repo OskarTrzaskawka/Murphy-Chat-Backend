@@ -111,6 +111,14 @@ auto_derived!(
         pub has_avatar: bool,
         pub servers: u32,
         pub servers_needed: u32,
+        /// Whether somebody on our team has checked it
+        pub verified: bool,
+        /// What waits for somebody to check it
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub request: Option<BotListing>,
+        /// Why the last request was turned down
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub answer: Option<String>,
         /// How it appears, or appeared before it was taken out
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub listing: Option<BotListing>,
@@ -207,7 +215,10 @@ auto_derived!(
             feature = "serde",
             serde(skip_serializing_if = "Option::is_none", default)
         )]
-        pub default_permissions: Option<i64>
+        pub default_permissions: Option<i64>,
+        /// Whether our team has checked it
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub verified: bool,
     }
 
     /// Bot Response

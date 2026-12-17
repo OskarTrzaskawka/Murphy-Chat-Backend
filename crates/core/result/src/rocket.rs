@@ -65,6 +65,7 @@ impl<'r> Responder<'r, 'static> for Error {
             ErrorType::IsBot => Status::BadRequest,
             ErrorType::IsNotBot => Status::BadRequest,
             ErrorType::BotIsPrivate => Status::Forbidden,
+            ErrorType::BotNotVerified => Status::Forbidden,
 
             ErrorType::CannotReportYourself => Status::BadRequest,
 
