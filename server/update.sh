@@ -40,8 +40,17 @@ fi
 # Murphy Premium i logowanie Discordem. Bez zmian nic nie robi
 [[ ${COMPOSE_PROFILES:-} != *premium* ]] || docker compose up -d --no-deps premium
 
+# caddy czyta swoje ustawienia tylko przy starcie
+caddy() {
+  mkdir -p downloads
+  if [[ ! -f .caddy-started || Caddyfile -nt .caddy-started || compose.yml -nt .caddy-started ]]; then
+    docker compose up -d --no-deps --force-recreate caddy
+    touch .caddy-started
+  fi
+}
+
 after=$(id)
-[[ $before != "$after" ]] || exit 0
+[[ $before != "$after" ]] || { caddy; exit 0; }
 
 if [[ -n $before && $after == "$(cat .update-bad 2>/dev/null || true)" ]]; then
   docker tag "$before" "$image" # ta wersja już raz nie wstała
@@ -50,13 +59,7 @@ fi
 
 echo "Nowa wersja: $after"
 docker compose up -d --no-deps "${services[@]}"
-# caddy czyta swoje ustawienia tylko przy starcie
-if [[ ! Caddyfile -ot .caddy-started || ! -f .caddy-started ]]; then
-  docker compose up -d --no-deps --force-recreate caddy
-  touch .caddy-started
-else
-  docker compose up -d --no-deps caddy
-fi
+caddy
 
 for _ in $(seq 45); do
   sleep 4

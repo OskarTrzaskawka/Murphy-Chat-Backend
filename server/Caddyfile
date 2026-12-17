@@ -61,6 +61,16 @@
 		reverse_proxy premium:14710
 	}
 
+	# Installers of the apps, see server/downloads
+	handle_path /download/files/* {
+		root * /downloads
+		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		@installer path *.exe *.apk
+		header @installer Content-Disposition attachment
+		file_server
+	}
+
 	# Everything else is the website. Its files are already compressed (.br)
 	handle {
 		root * /srv/current

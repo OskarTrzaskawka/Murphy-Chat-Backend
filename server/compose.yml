@@ -51,6 +51,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy:/data
       - web:/srv:ro
+      - ./downloads:/downloads:ro
     networks: [default, links]
     security_opt: [no-new-privileges:true]
     logging: *logging
