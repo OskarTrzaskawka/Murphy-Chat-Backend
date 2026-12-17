@@ -66,10 +66,16 @@ impl ProtocolConfiguration {
     pub fn encode<T: Serialize>(&self, data: &T) -> Message {
         match self.format {
             ProtocolFormat::Json => {
-                Message::Text(serde_json::to_string(data).expect("Failed to serialise (as json)."))
+                Message::Text(
+                serde_json::to_string(data)
+                    .expect("Failed to serialise (as json).")
+                    .into(),
+            )
             }
             ProtocolFormat::Msgpack => Message::Binary(
-                rmp_serde::to_vec_named(data).expect("Failed to serialise (as msgpack)."),
+                rmp_serde::to_vec_named(data)
+                    .expect("Failed to serialise (as msgpack).")
+                    .into(),
             ),
         }
     }

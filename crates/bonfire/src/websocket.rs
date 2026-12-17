@@ -1,6 +1,6 @@
-use std::{collections::HashSet, net::SocketAddr, num::NonZeroUsize, sync::Arc};
+use std::{collections::HashSet, net::SocketAddr, num::NonZeroUsize, sync::Arc, time::Duration};
 
-use async_tungstenite::WebSocketStream;
+use async_tungstenite::{tungstenite::protocol::WebSocketConfig, WebSocketStream};
 use fred::{
     error::RedisErrorKind,
     interfaces::{ClientLike, EventInterface, PubsubInterface},
@@ -27,6 +27,7 @@ use tokio::{
     net::TcpStream,
     sync::{Mutex, RwLock},
     task::spawn,
+    time::{timeout_at, Instant},
 };
 use tokio_util::compat::{Compat, TokioAsyncReadCompatExt};
 
@@ -38,6 +39,13 @@ type WsReader = SplitStream<WebSocketStream<Compat<TcpStream>>>;
 type WsWriter =
     SplitSink<WebSocketStream<Compat<TcpStream>>, async_tungstenite::tungstenite::Message>;
 
+/// Apps only send short messages here. Without a limit a few people could use up
+/// all the memory.
+const MAX_MESSAGE_SIZE: usize = 64 * 1024;
+
+/// How long someone may stay connected without logging in
+const AUTHENTICATION_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// Start a new WebSocket client worker given access to the database,
 /// the relevant TCP stream and the remote address of the client.
 pub async fn client(db: &'static Database, stream: TcpStream, addr: SocketAddr) {
@@ -48,7 +56,11 @@ pub async fn client(db: &'static Database, stream: TcpStream, addr: SocketAddr) 
     let Ok(ws) = async_tungstenite::accept_hdr_async_with_config(
         stream.compat(),
         WebsocketHandshakeCallback::from(sender),
-        None,
+        Some(
+            WebSocketConfig::default()
+                .max_message_size(Some(MAX_MESSAGE_SIZE))
+                .max_frame_size(Some(MAX_MESSAGE_SIZE)),
+        ),
     )
     .await
     else {
@@ -71,7 +83,10 @@ pub async fn client(db: &'static Database, stream: TcpStream, addr: SocketAddr) 
 
     // If the user has not provided authentication, request information.
     if config.get_session_token().is_none() {
-        while let Ok(Some(message)) = read.try_next().await {
+        let started = Instant::now();
+        while let Ok(Ok(Some(message))) =
+            timeout_at(started + AUTHENTICATION_TIMEOUT, read.try_next()).await
+        {
             if let Ok(ClientMessage::Authenticate { token }) = config.decode(&message) {
                 config.set_session_token(token);
                 break;
