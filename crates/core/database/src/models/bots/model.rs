@@ -1,3 +1,4 @@
+use murphy_models::v0;
 use murphy_result::Result;
 use ulid::Ulid;
 
@@ -41,6 +42,10 @@ auto_derived_partial!(
         /// Enum of bot flags
         #[serde(skip_serializing_if = "Option::is_none")]
         pub flags: Option<i32>,
+
+        /// How this bot appears in the public list
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub listing: Option<v0::BotListing>,
     },
     "PartialBot"
 );
@@ -68,6 +73,7 @@ impl Default for Bot {
             terms_of_service_url: Default::default(),
             privacy_policy_url: Default::default(),
             flags: Default::default(),
+            listing: Default::default(),
         }
     }
 }
@@ -178,7 +184,45 @@ impl Bot {
 mod tests {
 
 use lapin::{ExchangeKind, options::ExchangeDeclareOptions, types::FieldTable};
-use crate::{Bot, FieldsBot, PartialBot, User};
+use crate::{Bot, FieldsBot, PartialBot, PartialUser, User};
+
+    #[tokio::test]
+    async fn only_our_team_names_bots_after_us() {
+        database_test!(|db| async move {
+            let mut owner = User::create(&db, "Owner".to_string(), None, None)
+                .await
+                .unwrap();
+            let create = |owner: User| {
+                let db = db.clone();
+                async move { Bot::create(&db, "Murphy".to_string(), &owner, None).await }
+            };
+            assert!(create(owner.clone()).await.is_err());
+
+            // the founder
+            owner
+                .update(
+                    &db,
+                    PartialUser {
+                        badges: Some(16),
+                        ..Default::default()
+                    },
+                    vec![],
+                )
+                .await
+                .unwrap();
+            let (_, mut bot) = create(owner).await.unwrap();
+            assert_eq!(bot.username, "Murphy");
+
+            bot.update_username(&db, "Murphy-Music".to_string())
+                .await
+                .unwrap();
+            // addresses stay forbidden for everyone
+            assert!(bot
+                .update_username(&db, "discord.gg".to_string())
+                .await
+                .is_err());
+        });
+    }
 
     #[tokio::test]
     async fn crud() {

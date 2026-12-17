@@ -44,6 +44,11 @@ impl AbstractBots for MongoDb {
         )
     }
 
+    /// Fetch every bot that asked to be in the public list
+    async fn fetch_discoverable_bots(&self) -> Result<Vec<Bot>> {
+        query!(self, find, COL, doc! { "discoverable": true })
+    }
+
     /// Get the number of bots owned by a user
     async fn get_number_of_bots_by_user(&self, user_id: &str) -> Result<usize> {
         query!(

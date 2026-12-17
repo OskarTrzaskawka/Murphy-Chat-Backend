@@ -7,14 +7,22 @@ impl User {
     ///
     /// This will check if the username is a blocked name or contains a blocked pattern.
     pub(super) fn validate_username(username: &str) -> Result<()> {
+        if User::looks_official(username) {
+            return Err(create_error!(InvalidUsername));
+        }
+
+        User::validate_username_format(username)
+    }
+
+    /// Validate a username of someone who may look like us
+    pub(super) fn validate_username_format(username: &str) -> Result<()> {
         if !USERNAME_CODEPOINT_REGEX.is_match(username)
             || !validator::validate_length(username, Some(2), Some(32), None)
         {
             return Err(create_error!(InvalidUsername));
         }
 
-        if User::looks_official(username) || BLOCKED_USERNAME_PATTERNS.is_match(username)
-        {
+        if BLOCKED_USERNAME_PATTERNS.is_match(username) {
             return Err(create_error!(InvalidUsername));
         }
 
@@ -49,6 +57,14 @@ impl User {
             || [&name, &letters]
                 .iter()
                 .any(|name| OUR_NAME.is_match(name))
+    }
+
+    /// Whether this is someone from our team, or a bot that belongs to them
+    pub async fn may_look_official(&self, db: &Database) -> Result<bool> {
+        match &self.bot {
+            Some(bot) => Ok(db.fetch_user(&bot.owner).await?.is_team()),
+            None => Ok(self.is_team()),
+        }
     }
 
     /// Whether nobody uses this name yet, ignoring the number that follows it
@@ -169,7 +185,11 @@ impl User {
     /// Update a user's username
     pub async fn update_username(&mut self, db: &Database, username: String) -> Result<()> {
         let new_username = User::sanitise_username(&username).await?;
-        User::validate_username(&new_username)?;
+        if self.may_look_official(db).await? {
+            User::validate_username_format(&new_username)?;
+        } else {
+            User::validate_username(&new_username)?;
+        }
 
         if self.username.to_lowercase() == new_username.to_lowercase() {
             self.update(

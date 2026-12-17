@@ -1,4 +1,10 @@
-use super::User;
+use super::{File, User};
+
+#[cfg(feature = "validator")]
+use validator::Validate;
+
+#[cfg(feature = "rocket")]
+use rocket::FromForm;
 
 auto_derived!(
     /// Bot
@@ -57,6 +63,98 @@ auto_derived!(
             serde(skip_serializing_if = "crate::if_zero_u32", default)
         )]
         pub flags: u32,
+
+        /// How this bot appears in the public list
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub listing: Option<BotListing>,
+    }
+
+    /// What a bot in the public list does
+    #[derive(Copy, Hash)]
+    pub enum BotCategory {
+        Moderation,
+        Music,
+        Fun,
+        Games,
+        Utility,
+        Social,
+        Other,
+    }
+
+    /// How a bot appears in the public list
+    #[cfg_attr(feature = "validator", derive(Validate))]
+    pub struct BotListing {
+        /// What it does
+        pub category: BotCategory,
+        /// What it is for, in one or two sentences
+        #[cfg_attr(feature = "validator", validate(length(min = 30, max = 200)))]
+        pub description: String,
+        /// Languages that it speaks, as two letters
+        #[cfg_attr(feature = "validator", validate(length(min = 1, max = 20)))]
+        pub languages: Vec<String>,
+        /// Words that help to find it
+        #[cfg_attr(feature = "validator", validate(length(max = 5)))]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub tags: Vec<String>,
+    }
+
+    /// What is missing before a bot can be in the public list
+    pub struct BotListingStatus {
+        /// Whether people can find it right now
+        pub listed: bool,
+        /// Whether it may be in the list
+        pub qualifies: bool,
+        /// Whether we removed it and it can't come back
+        pub banned: bool,
+        /// Whether anyone may invite it
+        pub public: bool,
+        pub has_avatar: bool,
+        pub servers: u32,
+        pub servers_needed: u32,
+        /// How it appears, or appeared before it was taken out
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub listing: Option<BotListing>,
+    }
+
+    /// Bot in the public list
+    pub struct ListedBot {
+        #[cfg_attr(feature = "serde", serde(rename = "_id"))]
+        pub id: String,
+        pub name: String,
+        pub avatar: File,
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub banner: Option<File>,
+        pub description: String,
+        pub category: BotCategory,
+        pub languages: Vec<String>,
+        pub tags: Vec<String>,
+        /// How many servers use it
+        pub servers: u32,
+        pub online: bool,
+        /// Whether it belongs to the Murphy team
+        pub official: bool,
+    }
+
+    /// What to look for in the list of bots
+    #[cfg_attr(feature = "rocket", derive(FromForm))]
+    pub struct OptionsBotList {
+        /// Words from the name, the description or the tags
+        pub query: Option<String>,
+        /// Only bots that do this, by the name of the category
+        pub category: Option<String>,
+        /// Only bots that speak this language, as two letters
+        pub language: Option<String>,
+        /// Newest first, instead of the most popular
+        pub newest: Option<bool>,
+        /// How many to skip
+        pub skip: Option<usize>,
+    }
+
+    /// Part of the list of bots
+    pub struct BotListResponse {
+        pub bots: Vec<ListedBot>,
+        /// How many there are in total
+        pub total: u32,
     }
 
     /// Optional fields on bot object

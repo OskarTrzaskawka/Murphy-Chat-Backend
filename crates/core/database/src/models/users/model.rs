@@ -382,11 +382,9 @@ impl User {
         D: Into<Option<PartialUser>>,
     {
         let new_username = User::sanitise_username(&username).await?;
-        User::validate_username(&new_username)?;
 
         let mut user = User {
             id: account_id.into().unwrap_or_else(|| Ulid::new().to_string()),
-            discriminator: User::find_discriminator(db, &new_username, None).await?,
             username: new_username.clone(),
             last_acknowledged_policy_change: Timestamp::now_utc(),
             ..Default::default()
@@ -395,6 +393,13 @@ impl User {
         if let Some(data) = data.into() {
             user.apply_options(data);
         }
+
+        if user.may_look_official(db).await? {
+            User::validate_username_format(&new_username)?;
+        } else {
+            User::validate_username(&new_username)?;
+        }
+        user.discriminator = User::find_discriminator(db, &new_username, None).await?;
 
         if user.bot.is_none() {
             let number = db.count_people().await? + 1;

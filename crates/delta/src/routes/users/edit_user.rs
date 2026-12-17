@@ -30,7 +30,7 @@ pub async fn edit(
     }
 
     if let Some(name) = &data.display_name {
-        if User::looks_official(name) && !user.is_team() {
+        if User::looks_official(name) && !user.may_look_official(db).await? {
             return Err(create_error!(InvalidUsername));
         }
     }

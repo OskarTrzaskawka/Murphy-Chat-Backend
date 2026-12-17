@@ -1,60 +1,35 @@
-use murphy_config::config;
-use murphy_database::{
-    util::reference::Reference, Database, DiscoverRequestStatus, DiscoverRequestType, User,
-};
-
+use murphy_database::{util::reference::Reference, Database, DiscoverRequestType, PartialBot, User};
 use murphy_result::{create_error, Result};
 use rocket::State;
 use rocket_empty::EmptyResponse;
 
-/// # Delete Discover request
+/// # Remove bot from the public list
 ///
-/// This cannot be used if your request is no longer in the queue (ie approved or rejected).
-/// If you wish to reapply after a rejection, submit another POST.
+/// The Murphy team can also do this to other bots, which then can't come back.
 #[openapi(tag = "Discover")]
-#[delete("/<bot_id>/discover")]
+#[delete("/<bot>/discover")]
 pub async fn discover_remove_bot(
     db: &State<Database>,
-    bot_id: Reference<'_>,
+    bot: Reference<'_>,
     user: User,
 ) -> Result<EmptyResponse> {
-    let config = config().await;
-    if !config.production {
-        return Err(create_error!(NoEffect));
-    }
-
-    let bot = bot_id.as_bot(db).await?;
-    if (bot.owner != user.id && bot.id != user.id) && !user.privileged {
-        return Err(create_error!(NotOwner));
-    }
-
-    if db
-        .get_discover_ban(DiscoverRequestType::Bot, &bot.id)
-        .await
-        .is_ok()
-    {
-        return Err(create_error!(Banned));
-    }
-
-    let ret = db
-        .fetch_discover_request_by_item_id(DiscoverRequestType::Bot, &bot.id)
-        .await?;
-
-    match ret.status {
-        DiscoverRequestStatus::Approved(_) => Err(create_error!(ContactSupport {
-            locale: "discover.bot_removal_approved".to_string(),
-            msg: "Contact support to have your bot removed from Discover".to_string()
-        })),
-        DiscoverRequestStatus::Removed(_) => Err(create_error!(ContactSupport {
-            locale: "discover.bot_removal_removed".to_string(),
-            msg: "Your bot has been removed from discover, contact support for more information"
-                .to_string()
-        })),
-        DiscoverRequestStatus::Denied(_) => Err(create_error!(NoEffect)),
-        DiscoverRequestStatus::Pending | DiscoverRequestStatus::UnderReview => {
-            db.delete_discover_request(ret.request_type, &ret.request_id)
-                .await?;
-            Ok(EmptyResponse)
+    let mut bot = bot.as_bot(db).await?;
+    if bot.owner != user.id {
+        if !user.is_team() {
+            return Err(create_error!(NotOwner));
         }
+        db.insert_discover_ban(DiscoverRequestType::Bot, &bot.id)
+            .await?;
     }
+
+    bot.update(
+        db,
+        PartialBot {
+            discoverable: Some(false),
+            ..Default::default()
+        },
+        vec![],
+    )
+    .await
+    .map(|_| EmptyResponse)
 }

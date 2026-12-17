@@ -20,6 +20,9 @@ pub trait AbstractBots: Sync + Send {
     /// Fetch bots owned by a user
     async fn fetch_bots_by_user(&self, user_id: &str) -> Result<Vec<Bot>>;
 
+    /// Fetch every bot that asked to be in the public list
+    async fn fetch_discoverable_bots(&self) -> Result<Vec<Bot>>;
+
     /// Get the number of bots owned by a user
     async fn get_number_of_bots_by_user(&self, user_id: &str) -> Result<usize>;
 
