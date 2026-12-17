@@ -10,6 +10,14 @@ impl Message {
             .iter()
             .flatten()
             .map(|file| file.id.clone())
+            .chain(self.embeds.iter().flatten().flat_map(|embed| {
+                // pictures that were uploaded for an embed
+                let files = match embed {
+                    Embed::Text(text) => [text.media.as_ref(), text.thumbnail.as_ref()],
+                    _ => [None, None],
+                };
+                files.into_iter().flatten().map(|file| file.id.clone())
+            }))
             .collect::<Vec<_>>();
 
         if !file_ids.is_empty() {

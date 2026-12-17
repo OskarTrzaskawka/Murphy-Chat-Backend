@@ -164,6 +164,7 @@ auto_derived!(
     }
 
     /// Text Embed
+    #[derive(Default)]
     pub struct Text {
         /// URL to icon
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -180,6 +181,18 @@ auto_derived!(
         /// ID of uploaded autumn file
         #[serde(skip_serializing_if = "Option::is_none")]
         pub media: Option<File>,
+        /// URL to a large picture, instead of an uploaded one
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub image_url: Option<String>,
+        /// Uploaded file that is shown small, next to the text
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub thumbnail: Option<File>,
+        /// URL to a small picture, instead of an uploaded one
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub thumbnail_url: Option<String>,
+        /// Small line below everything else
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub footer: Option<String>,
         /// CSS Colour
         #[serde(skip_serializing_if = "Option::is_none")]
         pub colour: Option<String>,

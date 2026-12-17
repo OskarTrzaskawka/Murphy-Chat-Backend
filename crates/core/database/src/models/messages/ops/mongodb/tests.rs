@@ -2,6 +2,7 @@ use bson::Document;
 use lapin::{options::ExchangeDeclareOptions, types::FieldTable, ExchangeKind};
 
 use super::search_terms;
+use murphy_models::v0::{Embed, Text};
 use crate::{
     Database, Message, MessageFilter, MessageQuery, MessageTimePeriod, PartialMessage,
 };
@@ -63,10 +64,24 @@ async fn the_database_never_sees_what_people_write() {
             channel: "channel".to_string(),
             author: "a".to_string(),
             content: Some("New secret words".to_string()),
+            embeds: Some(vec![Embed::Text(Text {
+                title: Some("A secret title".to_string()),
+                footer: Some("A secret footer".to_string()),
+                ..Default::default()
+            })]),
             ..Default::default()
         })
         .await
         .unwrap();
+
+        let embed = format!("{:?}", stored("2").await.get_array("embeds").unwrap());
+        assert!(embed.contains("enc1:") && !embed.contains("ecret"));
+        let message = db.fetch_message("2").await.unwrap();
+        let Some([Embed::Text(embed)]) = message.embeds.as_deref() else {
+            panic!("the embed is gone")
+        };
+        assert_eq!(embed.title.as_deref(), Some("A secret title"));
+        assert_eq!(embed.footer.as_deref(), Some("A secret footer"));
 
         for id in ["1", "2"] {
             let content = stored(id).await.get_str("content").unwrap().to_string();

@@ -2,7 +2,7 @@ use bson::{to_bson, Document};
 use futures::try_join;
 use futures::StreamExt;
 use mongodb::options::FindOptions;
-use murphy_models::v0::MessageSort;
+use murphy_models::v0::{Embed, MessageSort};
 use murphy_result::Result;
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
@@ -26,7 +26,35 @@ fn open(key: &DataKey, mut message: Message) -> Message {
     if let Some(content) = &message.content {
         message.content = Some(key.decrypt(content, &message.id));
     }
+    for text in written(&mut message.embeds) {
+        *text = key.decrypt(text, &message.id);
+    }
     message
+}
+
+/// Make the text of embeds unreadable for the database
+fn seal(key: &DataKey, embeds: &mut Option<Vec<Embed>>, id: &str) -> Result<()> {
+    for text in written(embeds) {
+        *text = key.encrypt(text, id)?;
+    }
+    Ok(())
+}
+
+/// What somebody wrote into embeds, as opposed to what comes from websites
+fn written(embeds: &mut Option<Vec<Embed>>) -> impl Iterator<Item = &mut String> {
+    embeds
+        .iter_mut()
+        .flatten()
+        .filter_map(|embed| match embed {
+            Embed::Text(text) => Some([
+                text.title.as_mut(),
+                text.description.as_mut(),
+                text.footer.as_mut(),
+            ]),
+            _ => None,
+        })
+        .flatten()
+        .flatten()
 }
 
 /// Words and "exact phrases" somebody searches for
@@ -54,6 +82,7 @@ impl AbstractMessages for MongoDb {
         if let Some(content) = &message.content {
             message.content = Some(data_key().await.encrypt(content, &message.id)?);
         }
+        seal(data_key().await, &mut message.embeds, &message.id)?;
 
         query!(self, insert_one, COL, &message).map(|_| ())
     }
@@ -260,6 +289,7 @@ impl AbstractMessages for MongoDb {
         if let Some(content) = &message.content {
             message.content = Some(data_key().await.encrypt(content, id)?);
         }
+        seal(data_key().await, &mut message.embeds, id)?;
 
         query!(
             self,
@@ -276,8 +306,10 @@ impl AbstractMessages for MongoDb {
     /// Append information to a given message
     async fn append_message(&self, id: &str, append: &AppendMessage) -> Result<()> {
         let mut query = doc! {};
+        let mut embeds = append.embeds.clone();
+        seal(data_key().await, &mut embeds, id)?;
 
-        if let Some(embeds) = &append.embeds {
+        if let Some(embeds) = &embeds {
             if !embeds.is_empty() {
                 query.insert(
                     "$push",
@@ -505,10 +537,10 @@ impl MongoDb {
     pub async fn delete_bulk_messages(&self, projection: Document) -> Result<()> {
         let mut for_attachments = projection.clone();
         for_attachments.insert(
-            "attachments",
-            doc! {
-                "$exists": 1_i32
-            },
+            "$or",
+            ["attachments", "embeds.media", "embeds.thumbnail"]
+                .map(|field| doc! { field: { "$exists": true } })
+                .to_vec(),
         );
 
         // Check if there are any attachments we need to delete.
@@ -531,9 +563,11 @@ impl MongoDb {
             self.col::<Document>("attachments")
                 .update_many(
                     doc! {
-                        "message_id": {
-                            "$in": message_ids_with_attachments
-                        }
+                        "$or": [
+                            { "used_for.id": { "$in": &message_ids_with_attachments } },
+                            // files from before `used_for` was added
+                            { "message_id": { "$in": &message_ids_with_attachments } },
+                        ]
                     },
                     doc! {
                         "$set": {

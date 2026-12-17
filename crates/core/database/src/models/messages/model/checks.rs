@@ -86,8 +86,8 @@ impl Message {
         }
 
         for embed in embeds {
-            if let Some(desc) = &embed.description {
-                running_total += desc.len();
+            for text in [&embed.description, &embed.footer].into_iter().flatten() {
+                running_total += text.len();
             }
         }
 

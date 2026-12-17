@@ -338,18 +338,28 @@ impl Message {
             })
         })?;
 
-        let media = if let Some(id) = embed.media {
-            Some(File::use_attachment(db, &id, &self.id, &self.author).await?)
-        } else {
-            None
-        };
+        let mut files = [embed.media, embed.thumbnail].map(|id| (id, None));
+        for (id, file) in &mut files {
+            if let Some(id) = id {
+                *file = Some(
+                    File::use_attachment(db, id, &self.id, &self.author)
+                        .await?
+                        .into(),
+                );
+            }
+        }
+        let [(_, media), (_, thumbnail)] = files;
 
         Ok(Embed::Text(Text {
             icon_url: embed.icon_url,
             url: embed.url,
             title: embed.title,
             description: embed.description,
-            media: media.map(|m| m.into()),
+            media,
+            image_url: embed.image_url,
+            thumbnail,
+            thumbnail_url: embed.thumbnail_url,
+            footer: embed.footer,
             colour: embed.colour,
         }))
     }
@@ -506,24 +516,7 @@ impl Message {
         db: &Database,
         embed: v0::SendableEmbed,
     ) -> Result<()> {
-        let media: Option<v0::File> = if let Some(id) = embed.media {
-            Some(
-                File::use_attachment(db, &id, &self.id, &self.author)
-                    .await?
-                    .into(),
-            )
-        } else {
-            None
-        };
-
-        let embed = v0::Embed::Text(v0::Text {
-            icon_url: embed.icon_url,
-            url: embed.url,
-            title: embed.title,
-            description: embed.description,
-            media,
-            colour: embed.colour,
-        });
+        let embed = self.create_embed(db, embed).await?;
 
         if let Some(embeds) = &mut self.embeds {
             embeds.push(embed);

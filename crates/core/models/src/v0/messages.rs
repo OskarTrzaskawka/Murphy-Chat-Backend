@@ -11,7 +11,7 @@ use rocket::{FromForm, FromFormField};
 
 use iso8601_timestamp::Timestamp;
 
-use super::{Channel, Embed, File, Member, MessageWebhook, RE_COLOUR, User, Webhook, SYSTEM_USER_ID};
+use super::{Channel, Embed, File, Member, MessageWebhook, RE_COLOUR, RE_WEB_ADDRESS, User, Webhook, SYSTEM_USER_ID};
 
 auto_derived_partial!(
     /// Message
@@ -232,6 +232,23 @@ auto_derived!(
         #[cfg_attr(feature = "validator", validate(length(min = 1, max = 2000)))]
         pub description: Option<String>,
         pub media: Option<String>,
+        /// Address of a large picture, instead of an uploaded one
+        #[cfg_attr(
+            feature = "validator",
+            validate(length(min = 1, max = 512), regex = "RE_WEB_ADDRESS")
+        )]
+        pub image_url: Option<String>,
+        /// Id of an uploaded picture that is shown small, next to the text
+        pub thumbnail: Option<String>,
+        /// Address of a small picture, instead of an uploaded one
+        #[cfg_attr(
+            feature = "validator",
+            validate(length(min = 1, max = 512), regex = "RE_WEB_ADDRESS")
+        )]
+        pub thumbnail_url: Option<String>,
+        /// Small line below everything else
+        #[cfg_attr(feature = "validator", validate(length(min = 1, max = 256)))]
+        pub footer: Option<String>,
         #[cfg_attr(
             feature = "validator",
             validate(length(min = 1, max = 128), regex = "RE_COLOUR")
