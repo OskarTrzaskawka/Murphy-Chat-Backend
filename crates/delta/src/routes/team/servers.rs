@@ -7,38 +7,42 @@ use rocket::{serde::json::Json, State};
 use rocket_empty::EmptyResponse;
 use validator::Validate;
 
-use super::describe_server;
+use super::{describe_server, skip, Page, PAGE};
 use crate::util::team::TeamUser;
 
-/// Most servers that one search finds
-const FOUND: i64 = 25;
 /// Bit in the flags of servers that belong to the team
 const OFFICIAL: i32 = 1;
 
-#[get("/servers?<query>")]
+#[get("/servers?<query>&<page>")]
 pub async fn search_servers(
     db: &State<Database>,
     team: TeamUser,
-    query: &str,
-) -> Result<Json<Vec<v0::TeamServer>>> {
+    query: Option<&str>,
+    page: Option<u32>,
+) -> Result<Json<Page<v0::TeamServer>>> {
     team.may(TeamPermission::Servers)?;
 
-    let query = query.trim();
-    if query.is_empty() || query.len() > 64 {
+    let query = query.unwrap_or_default().trim();
+    if query.len() > 64 {
         return Err(create_error!(InvalidProperty));
     }
 
-    let servers = if query.len() == 26 && ulid::Ulid::from_string(query).is_ok() {
-        db.fetch_server(query).await.into_iter().collect()
+    let (servers, total) = if query.len() == 26 && ulid::Ulid::from_string(query).is_ok() {
+        let found: Vec<_> = db.fetch_server(query).await.into_iter().collect();
+        let total = found.len() as u64;
+        (found, total)
     } else {
-        db.search_servers(query, FOUND).await?
+        db.search_servers(query, skip(page), PAGE).await?
     };
 
     let mut found = vec![];
     for server in servers {
         found.push(describe_server(db, server).await?);
     }
-    Ok(Json(found))
+    Ok(Json(Page {
+        items: found,
+        total,
+    }))
 }
 
 #[patch("/servers/<server>", data = "<data>")]

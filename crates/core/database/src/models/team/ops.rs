@@ -47,11 +47,24 @@ pub trait AbstractTeam: Sync + Send {
     /// Find out to whom an account on Discord belongs
     async fn fetch_discord_link(&self, discord_id: &str) -> Result<Option<DiscordLink>>;
 
-    /// Find people and bots by the beginning of their name
-    async fn search_users(&self, name: &str, limit: i64) -> Result<Vec<User>>;
+    /// Find people or bots by a part of their name, the newest first. Without a
+    /// name this finds everybody. Also tells how many there are in total.
+    async fn search_users(
+        &self,
+        name: &str,
+        bots: bool,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<User>, u64)>;
 
-    /// Find servers by a part of their name
-    async fn search_servers(&self, name: &str, limit: i64) -> Result<Vec<Server>>;
+    /// Find servers by a part of their name, the newest first, and how many
+    /// there are in total
+    async fn search_servers(
+        &self,
+        name: &str,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<Server>, u64)>;
 
     /// Fetch the servers that belong to somebody
     async fn fetch_servers_by_owner(&self, user_id: &str) -> Result<Vec<Server>>;

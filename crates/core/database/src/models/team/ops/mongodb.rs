@@ -31,6 +31,30 @@ impl MongoDb {
             .map_err(|_| create_database_error!("find", col))
     }
 
+    /// One page of a list, and how many entries all pages have
+    async fn page<T>(
+        &self,
+        col: &'static str,
+        filter: Document,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<T>, u64)>
+    where
+        T: DeserializeOwned + Unpin + Send + Sync,
+    {
+        let total = self.count(col, filter.clone()).await?;
+        let options = FindOptions::builder()
+            .skip(skip)
+            .limit(limit)
+            .sort(doc! { "_id": -1_i32 })
+            .build();
+        let found = self
+            .find_with_options(col, filter, options)
+            .await
+            .map_err(|_| create_database_error!("find", col))?;
+        Ok((found, total))
+    }
+
     async fn replace<T>(&self, col: &'static str, id: &str, document: &T) -> Result<()>
     where
         T: serde::Serialize + Send + Sync,
@@ -109,24 +133,33 @@ impl AbstractTeam for MongoDb {
         query!(self, find_one_by_id, LINKS, discord_id)
     }
 
-    async fn search_users(&self, name: &str, limit: i64) -> Result<Vec<User>> {
+    async fn search_users(
+        &self,
+        name: &str,
+        bots: bool,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<User>, u64)> {
         // whatever somebody types is only text, never a pattern
-        let name = doc! { "$regex": format!("^{}", regex::escape(name)), "$options": "i" };
-        self.newest(
-            "users",
-            doc! { "$or": [{ "username": name.clone() }, { "display_name": name }] },
-            limit,
-        )
-        .await
+        let mut filter = doc! { "bot": { "$exists": bots } };
+        if !name.is_empty() {
+            let name = doc! { "$regex": regex::escape(name), "$options": "i" };
+            filter.insert(
+                "$or",
+                vec![doc! { "username": name.clone() }, doc! { "display_name": name }],
+            );
+        }
+        self.page("users", filter, skip, limit).await
     }
 
-    async fn search_servers(&self, name: &str, limit: i64) -> Result<Vec<Server>> {
-        self.newest(
-            "servers",
-            doc! { "name": { "$regex": regex::escape(name), "$options": "i" } },
-            limit,
-        )
-        .await
+    async fn search_servers(
+        &self,
+        name: &str,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<Server>, u64)> {
+        let filter = doc! { "name": { "$regex": regex::escape(name), "$options": "i" } };
+        self.page("servers", filter, skip, limit).await
     }
 
     async fn fetch_servers_by_owner(&self, user_id: &str) -> Result<Vec<Server>> {

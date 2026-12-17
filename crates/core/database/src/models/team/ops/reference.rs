@@ -23,6 +23,14 @@ fn status_of(report: &Report) -> &'static str {
     }
 }
 
+fn page<T>(items: Vec<T>, skip: u64, limit: i64) -> Vec<T> {
+    items
+        .into_iter()
+        .skip(skip as usize)
+        .take(limit as usize)
+        .collect()
+}
+
 #[async_trait]
 impl AbstractTeam for ReferenceDb {
     async fn fetch_team_member(&self, id: &str) -> Result<Option<TeamMember>> {
@@ -91,32 +99,48 @@ impl AbstractTeam for ReferenceDb {
         Ok(self.discord_links.lock().await.get(discord_id).cloned())
     }
 
-    async fn search_users(&self, name: &str, limit: i64) -> Result<Vec<User>> {
+    async fn search_users(
+        &self,
+        name: &str,
+        bots: bool,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<User>, u64)> {
         let name = name.to_lowercase();
         let users = self.users.lock().await;
-        let found = users
+        let found: Vec<User> = users
             .values()
             .filter(|user| {
-                user.username.to_lowercase().starts_with(&name)
-                    || user
-                        .display_name
-                        .as_ref()
-                        .is_some_and(|display| display.to_lowercase().starts_with(&name))
+                user.bot.is_some() == bots
+                    && (user.username.to_lowercase().contains(&name)
+                        || user
+                            .display_name
+                            .as_ref()
+                            .is_some_and(|display| display.to_lowercase().contains(&name)))
             })
             .cloned()
             .collect();
-        Ok(newest(found, |user: &User| user.id.clone(), limit))
+        let total = found.len() as u64;
+        let newest = newest(found, |user: &User| user.id.clone(), i64::MAX);
+        Ok((page(newest, skip, limit), total))
     }
 
-    async fn search_servers(&self, name: &str, limit: i64) -> Result<Vec<Server>> {
+    async fn search_servers(
+        &self,
+        name: &str,
+        skip: u64,
+        limit: i64,
+    ) -> Result<(Vec<Server>, u64)> {
         let name = name.to_lowercase();
         let servers = self.servers.lock().await;
-        let found = servers
+        let found: Vec<Server> = servers
             .values()
             .filter(|server| server.name.to_lowercase().contains(&name))
             .cloned()
             .collect();
-        Ok(newest(found, |server: &Server| server.id.clone(), limit))
+        let total = found.len() as u64;
+        let newest = newest(found, |server: &Server| server.id.clone(), i64::MAX);
+        Ok((page(newest, skip, limit), total))
     }
 
     async fn fetch_servers_by_owner(&self, user_id: &str) -> Result<Vec<Server>> {

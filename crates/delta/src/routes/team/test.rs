@@ -69,6 +69,19 @@ async fn only_the_team_gets_in() {
         assert_eq!(get(&stranger, &path).await.status(), Status::NotFound, "{path}");
         assert_eq!(get(&founder, &path).await.status(), Status::Ok, "{path}");
     }
+
+    // without a name there is a list of everybody, one page after another
+    let first = get(&founder, "/team/people").await.into_json::<super::Page<TeamPerson>>().await.unwrap();
+    let last = first.items.last().unwrap().id.clone();
+    assert!(first.total >= 3 && first.items.len() as u64 == first.total.min(25));
+    assert!(first.items.windows(2).all(|two| two[0].id > two[1].id));
+    assert!(first.items.iter().all(|person| !person.bot));
+    let second = get(&founder, "/team/people?page=2").await.into_json::<super::Page<TeamPerson>>().await.unwrap();
+    assert!(second.items.iter().all(|person| person.id < last));
+    for path in ["servers", "servers?page=2", "bots/all", "bots/all?query=x&page=3", "people?page=0"] {
+        assert_eq!(get(&founder, &format!("/team/{path}")).await.status(), Status::Ok, "{path}");
+    }
+
     assert!(!access(&stranger).await.member);
     assert!(access(&founder).await.owner);
     assert_eq!(grant(&stranger, &other.id, 127).await.status(), Status::NotFound);

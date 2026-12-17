@@ -8,7 +8,7 @@ use rocket::{serde::json::Json, State};
 use rocket_empty::EmptyResponse;
 use validator::Validate;
 
-use super::describe;
+use super::{describe, skip, Page, PAGE};
 use crate::util::team::TeamUser;
 
 async fn describe_bot(db: &Database, bot: Bot) -> Result<v0::TeamBot> {
@@ -40,6 +40,37 @@ pub async fn waiting_bots(db: &State<Database>, team: TeamUser) -> Result<Json<V
         }
     }
     Ok(Json(bots))
+}
+
+/// All bots, also by a part of their name or their id
+#[get("/bots/all?<query>&<page>")]
+pub async fn list_bots(
+    db: &State<Database>,
+    team: TeamUser,
+    query: Option<&str>,
+    page: Option<u32>,
+) -> Result<Json<Page<v0::TeamBot>>> {
+    team.may(TeamPermission::Bots)?;
+
+    let query = query.unwrap_or_default().trim().trim_start_matches('@');
+    if query.len() > 64 {
+        return Err(create_error!(InvalidProperty));
+    }
+    if let Ok(bot) = db.fetch_bot(query).await {
+        return Ok(Json(Page::single(vec![describe_bot(db, bot).await?])));
+    }
+
+    let (users, total) = db.search_users(query, true, skip(page), PAGE).await?;
+    let mut items = vec![];
+    for user in users {
+        // one broken entry must not hide the others
+        if let Ok(bot) = db.fetch_bot(&user.id).await {
+            if let Ok(bot) = describe_bot(db, bot).await {
+                items.push(bot);
+            }
+        }
+    }
+    Ok(Json(Page { items, total }))
 }
 
 #[get("/bots/<bot>")]

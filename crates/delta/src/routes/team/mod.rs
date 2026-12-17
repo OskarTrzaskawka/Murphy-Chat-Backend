@@ -1,5 +1,6 @@
 //! Panel of the Murphy team. It isn't part of the public documentation.
 
+use serde::{Deserialize, Serialize};
 use murphy_database::{iso8601_timestamp::Timestamp, Database, DiscoverRequestType, Server, User};
 use murphy_models::v0;
 use murphy_result::Result;
@@ -24,6 +25,7 @@ pub fn routes() -> Vec<Route> {
         members::save_member,
         members::remove_member,
         bots::waiting_bots,
+        bots::list_bots,
         bots::fetch_bot,
         bots::decide,
         people::search_people,
@@ -38,6 +40,29 @@ pub fn routes() -> Vec<Route> {
         reports::list_reports,
         reports::edit_report,
     ]
+}
+
+/// Most entries on one page of a list
+const PAGE: i64 = 25;
+
+/// One page of a list, and how many entries all pages have
+#[derive(Serialize, Deserialize)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub total: u64,
+}
+
+impl<T> Page<T> {
+    /// What was looked up by its id, all on one page
+    fn single(items: Vec<T>) -> Page<T> {
+        let total = items.len() as u64;
+        Page { items, total }
+    }
+}
+
+/// Pages start with 1
+fn skip(page: Option<u32>) -> u64 {
+    u64::from(page.unwrap_or(1).clamp(1, 100_000) - 1) * PAGE as u64
 }
 
 /// What the team sees about somebody

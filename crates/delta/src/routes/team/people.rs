@@ -10,30 +10,30 @@ use rocket::{serde::json::Json, State};
 use rocket_empty::EmptyResponse;
 use validator::Validate;
 
-use super::{describe, describe_log, describe_server};
+use super::{describe, describe_log, describe_server, skip, Page, PAGE};
 use crate::util::team::TeamUser;
 
-/// Most people that one search finds
-const FOUND: i64 = 25;
 /// Bits of badges that exist
 const BADGES: u32 = 0x7ff;
 
-/// Look people and bots up by their name, id or id on Discord
-#[get("/people?<query>")]
+/// Look people up by their name, id or id on Discord, or list everybody
+#[get("/people?<query>&<page>")]
 pub async fn search_people(
     db: &State<Database>,
     team: TeamUser,
-    query: &str,
-) -> Result<Json<Vec<v0::TeamPerson>>> {
+    query: Option<&str>,
+    page: Option<u32>,
+) -> Result<Json<Page<v0::TeamPerson>>> {
     team.may(TeamPermission::People)
         .or_else(|_| team.may(TeamPermission::Badges))
         .or_else(|_| team.may(TeamPermission::Premium))?;
 
-    let query = query.trim().trim_start_matches('@');
-    if query.is_empty() || query.len() > 64 {
+    let query = query.unwrap_or_default().trim().trim_start_matches('@');
+    if query.len() > 64 {
         return Err(create_error!(InvalidProperty));
     }
 
+    let mut total = None;
     let users: Vec<User> = if query.len() == 26 && ulid::Ulid::from_string(query).is_ok() {
         db.fetch_user(query).await.into_iter().collect()
     } else if query.len() >= 17 && query.bytes().all(|b| b.is_ascii_digit()) {
@@ -47,14 +47,22 @@ pub async fn search_people(
             .into_iter()
             .collect()
     } else {
-        db.search_users(query, FOUND).await?
+        let (users, count) = db.search_users(query, false, skip(page), PAGE).await?;
+        total = Some(count);
+        users
     };
 
     let mut people = vec![];
     for user in users {
         people.push(describe(db, user).await?);
     }
-    Ok(Json(people))
+    Ok(Json(match total {
+        Some(total) => Page {
+            items: people,
+            total,
+        },
+        None => Page::single(people),
+    }))
 }
 
 #[get("/people/<id>")]
