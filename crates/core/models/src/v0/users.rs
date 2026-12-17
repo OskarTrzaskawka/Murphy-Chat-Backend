@@ -126,6 +126,8 @@ auto_derived!(
         pub text: String,
         pub icon: String,
         pub colour: String,
+        /// Whether others can join the server by the invite `~` and this tag
+        pub open: bool,
     }
 
     /// Which tag to wear

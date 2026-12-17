@@ -1,6 +1,6 @@
 use iso8601_timestamp::Timestamp;
 use murphy_models::v0;
-use murphy_result::{create_error, Result};
+use murphy_result::{create_error, ErrorType, Result};
 
 use crate::{Database, FieldsServer, FieldsUser, PartialServer, PartialUser, Server, User, UserTag};
 
@@ -13,16 +13,14 @@ const ICONS: &[&str] = &[
 impl Server {
     /// Check a tag and write it the way we store it
     fn sanitise_tag(&self, tag: v0::ServerTag) -> Result<v0::ServerTag> {
-        let text = tag.text.trim().to_string();
+        let text = self.sanitise_tag_text(&tag.text)?;
         let colour = tag.colour.to_lowercase();
-        let proper = (2..=4).contains(&text.chars().count())
-            && text.chars().all(char::is_alphanumeric)
-            && ICONS.contains(&tag.icon.as_str())
+        let proper = ICONS.contains(&tag.icon.as_str())
             && colour.len() == 7
             && colour.starts_with('#')
             && colour.bytes().skip(1).all(|byte| byte.is_ascii_hexdigit());
 
-        if !proper || (!self.is_official() && User::looks_official(&text)) {
+        if !proper {
             return Err(create_error!(InvalidProperty));
         }
 
@@ -30,6 +28,39 @@ impl Server {
             text,
             icon: tag.icon,
             colour,
+            open: tag.open,
+        })
+    }
+
+    /// Check the letters of a tag
+    fn sanitise_tag_text(&self, text: &str) -> Result<String> {
+        let text = text.trim();
+        let proper = (2..=4).contains(&text.chars().count())
+            && text.chars().all(char::is_alphanumeric)
+            && (self.is_official() || !User::looks_official(text));
+        proper
+            .then(|| text.to_string())
+            .ok_or_else(|| create_error!(InvalidProperty))
+    }
+
+    /// Whether this server could have a tag. Each exists only once, no matter
+    /// how it is capitalised.
+    pub async fn check_tag(&self, db: &Database, text: &str) -> Result<v0::TagAvailability> {
+        let Ok(text) = self.sanitise_tag_text(text) else {
+            return Ok(v0::TagAvailability {
+                valid: false,
+                available: false,
+            });
+        };
+
+        let available = match db.fetch_server_by_tag(&text).await {
+            Ok(server) => server.id == self.id,
+            Err(error) if matches!(error.error_type, ErrorType::NotFound) => true,
+            Err(error) => return Err(error),
+        };
+        Ok(v0::TagAvailability {
+            valid: true,
+            available,
         })
     }
 
@@ -40,6 +71,11 @@ impl Server {
         }
 
         let tag = self.sanitise_tag(tag)?;
+        if !self.check_tag(db, &tag.text).await?.available {
+            return Err(create_error!(TagTaken));
+        }
+
+        // the database refuses the second one if two people are equally fast
         self.update(
             db,
             PartialServer {
@@ -48,7 +84,8 @@ impl Server {
             },
             vec![],
         )
-        .await?;
+        .await
+        .map_err(|_| create_error!(TagTaken))?;
         self.refresh_worn_tags(db).await
     }
 
@@ -67,6 +104,7 @@ impl Server {
             text: tag.text,
             icon: tag.icon,
             colour: tag.colour,
+            open: tag.open,
             until: self.premium_until?,
         })
     }
@@ -128,6 +166,7 @@ impl From<UserTag> for v0::UserTag {
             text: tag.text,
             icon: tag.icon,
             colour: tag.colour,
+            open: tag.open,
         }
     }
 }

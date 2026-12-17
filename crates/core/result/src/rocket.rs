@@ -75,6 +75,7 @@ impl<'r> Responder<'r, 'static> for Error {
             ErrorType::NotPrivileged => Status::Forbidden,
             ErrorType::PremiumRequired => Status::Forbidden,
             ErrorType::AddressTaken => Status::Conflict,
+            ErrorType::TagTaken => Status::Conflict,
             ErrorType::CannotGiveMissingPermissions => Status::Forbidden,
             ErrorType::NotOwner => Status::Forbidden,
             ErrorType::IsElevated => Status::Forbidden,

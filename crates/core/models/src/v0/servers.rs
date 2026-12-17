@@ -157,6 +157,17 @@ auto_derived!(
         pub icon: String,
         /// Colour of the picture, as `#rrggbb`
         pub colour: String,
+        /// Whether people who see the tag can join the server with it
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub open: bool,
+    }
+
+    /// Whether a tag can be used
+    pub struct TagAvailability {
+        /// Two to four letters or digits that are allowed
+        pub valid: bool,
+        /// No other server has it
+        pub available: bool,
     }
 
     /// What a server in the public list is about
@@ -221,6 +232,9 @@ auto_derived!(
         pub premium: bool,
         /// Whether it belongs to the Murphy team
         pub official: bool,
+        /// Tag that its members can wear
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub tag: Option<ServerTag>,
     }
 
     /// Order of the public list

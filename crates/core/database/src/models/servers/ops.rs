@@ -22,6 +22,9 @@ pub trait AbstractServers: Sync + Send {
     /// Fetch a server by its custom address
     async fn fetch_server_by_address(&self, address: &str) -> Result<Server>;
 
+    /// Fetch a server by its tag, capital and small letters are the same
+    async fn fetch_server_by_tag(&self, text: &str) -> Result<Server>;
+
     /// Fetch every server that asked to be in the public list
     async fn fetch_discoverable_servers(&self) -> Result<Vec<Server>>;
 

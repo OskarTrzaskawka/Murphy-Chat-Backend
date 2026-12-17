@@ -150,6 +150,8 @@ auto_derived!(
         pub text: String,
         pub icon: String,
         pub colour: String,
+        #[serde(default)]
+        pub open: bool,
         /// Until when the server has Premium
         pub until: Timestamp,
     }

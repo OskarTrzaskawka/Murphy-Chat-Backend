@@ -30,6 +30,7 @@ mod server_create;
 mod server_delete;
 mod server_edit;
 mod server_fetch;
+mod tag_check;
 mod tag_remove;
 mod tag_set;
 
@@ -62,6 +63,7 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         address_set::set_address,
         address_remove::remove_address,
         tag_set::set_tag,
+        tag_check::check_tag,
         tag_remove::remove_tag,
         discover::discover_add::discover_add,
         discover::discover_get::discover_get,

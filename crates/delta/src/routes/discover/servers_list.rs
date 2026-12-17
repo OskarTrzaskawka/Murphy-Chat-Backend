@@ -37,6 +37,7 @@ async fn describe(db: &Database, server: Server) -> Option<v0::ListedServer> {
     let (premium, official) = (server.has_premium(), server.is_official());
     let listing = server.listing?;
 
+    let tag = server.tag.filter(|_| premium);
     Some(v0::ListedServer {
         id: server.id,
         name: server.name,
@@ -50,6 +51,7 @@ async fn describe(db: &Database, server: Server) -> Option<v0::ListedServer> {
         online,
         premium,
         official,
+        tag,
     })
 }
 

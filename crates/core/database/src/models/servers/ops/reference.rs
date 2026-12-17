@@ -60,6 +60,21 @@ impl AbstractServers for ReferenceDb {
             .ok_or_else(|| create_error!(NotFound))
     }
 
+    /// Fetch a server by its tag, capital and small letters are the same
+    async fn fetch_server_by_tag(&self, text: &str) -> Result<Server> {
+        let servers = self.servers.lock().await;
+        servers
+            .values()
+            .find(|server| {
+                server
+                    .tag
+                    .as_ref()
+                    .is_some_and(|tag| tag.text.to_lowercase() == text.to_lowercase())
+            })
+            .cloned()
+            .ok_or_else(|| create_error!(NotFound))
+    }
+
     /// Fetch every server that asked to be in the public list
     async fn fetch_discoverable_servers(&self) -> Result<Vec<Server>> {
         let servers = self.servers.lock().await;

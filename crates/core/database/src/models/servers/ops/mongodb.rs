@@ -1,3 +1,4 @@
+use ::mongodb::options::{Collation, CollationStrength, FindOneOptions};
 use bson::{to_document, Bson, Document};
 use futures::StreamExt;
 use murphy_result::Result;
@@ -58,6 +59,25 @@ impl AbstractServers for MongoDb {
     async fn fetch_server_by_address(&self, address: &str) -> Result<Server> {
         query!(self, find_one, COL, doc! { "address": address })?
             .ok_or_else(|| create_error!(NotFound))
+    }
+
+    /// Fetch a server by its tag, capital and small letters are the same
+    async fn fetch_server_by_tag(&self, text: &str) -> Result<Server> {
+        query!(
+            self,
+            find_one_with_options,
+            COL,
+            doc! { "tag.text": text },
+            FindOneOptions::builder()
+                .collation(
+                    Collation::builder()
+                        .locale("en")
+                        .strength(CollationStrength::Secondary)
+                        .build(),
+                )
+                .build()
+        )?
+        .ok_or_else(|| create_error!(NotFound))
     }
 
     /// Fetch every server that asked to be in the public list

@@ -128,8 +128,20 @@ impl Invite {
         })
     }
 
-    /// Resolve an invite by its ID, by a public server ID or by a custom address
+    /// Resolve an invite by its ID, by a public server ID, by a custom address or
+    /// by `~` and the tag of a server
     pub async fn find(db: &Database, code: &str) -> Result<Invite> {
+        // nothing else can contain this character
+        if let Some(text) = code.strip_prefix('~') {
+            let server = db.fetch_server_by_tag(text).await?;
+            let open = server.tag.as_ref().is_some_and(|tag| tag.open);
+            return if open && server.has_premium() {
+                Invite::open_door(server, code)
+            } else {
+                Err(create_error!(NotFound))
+            };
+        }
+
         if let Ok(invite) = db.fetch_invite(code).await {
             return Ok(invite);
         } else if let Ok(server) = db.fetch_server(code).await {

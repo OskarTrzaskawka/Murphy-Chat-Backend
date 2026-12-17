@@ -149,6 +149,7 @@ pub enum ErrorType {
     UnknownServer,
     InvalidRole,
     AddressTaken,
+    TagTaken,
     Banned,
     TooManyServers {
         max: usize,

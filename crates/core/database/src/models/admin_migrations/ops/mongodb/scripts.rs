@@ -26,7 +26,7 @@ struct MigrationInfo {
     revision: i32,
 }
 
-pub const LATEST_REVISION: i32 = 58; // MUST BE +1 to last migration
+pub const LATEST_REVISION: i32 = 59; // MUST BE +1 to last migration
 
 pub async fn migrate_database(db: &MongoDb) {
     let migrations = db.col::<Document>("migrations");
@@ -1712,6 +1712,26 @@ pub async fn run_migrations(db: &MongoDb, revision: i32) -> i32 {
                         "key": { "discoverable": 1_i32 },
                         "name": "discoverable",
                         "partialFilterExpression": { "discoverable": true }
+                    }
+                ]
+            })
+            .await
+            .expect("Failed to create servers index");
+    };
+
+    if revision <= 58 {
+        info!("Running migration [revision 58 / 17-12-2026]: Every tag belongs to one server");
+
+        db.db()
+            .run_command(doc! {
+                "createIndexes": "servers",
+                "indexes": [
+                    {
+                        "key": { "tag.text": 1_i32 },
+                        "name": "tag",
+                        "unique": true,
+                        "collation": { "locale": "en", "strength": 2_i32 },
+                        "partialFilterExpression": { "tag.text": { "$type": "string" } }
                     }
                 ]
             })

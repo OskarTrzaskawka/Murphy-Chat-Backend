@@ -162,6 +162,13 @@ pub async fn create_database(db: &MongoDb) {
                 "partialFilterExpression": { "address": { "$type": "string" } }
             },
             {
+                "key": { "tag.text": 1_i32 },
+                "name": "tag",
+                "unique": true,
+                "collation": { "locale": "en", "strength": 2_i32 },
+                "partialFilterExpression": { "tag.text": { "$type": "string" } }
+            },
+            {
                 "key": { "discoverable": 1_i32 },
                 "name": "discoverable",
                 "partialFilterExpression": { "discoverable": true }
