@@ -5,6 +5,13 @@
 	}
 }
 
+# While a service restarts after an update, people wait a moment instead of
+# seeing an error
+(patient) {
+	lb_try_duration 20s
+	lb_try_interval 250ms
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
@@ -32,33 +39,43 @@
 
 	handle_path /api* {
 		reverse_proxy api:14702 {
+			import patient
 			header_down Location "^/" "/api/"
 		}
 	}
 
 	handle_path /ws* {
-		reverse_proxy events:14703
+		reverse_proxy events:14703 {
+			import patient
+		}
 	}
 
 	handle_path /files* {
 		# a file someone uploaded can never run as a part of this page
 		header >Content-Security-Policy "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox"
 		reverse_proxy files:14704 {
+			import patient
 			header_down Location "^/" "/files/"
 		}
 	}
 
 	handle_path /proxy* {
 		header >Content-Security-Policy "default-src 'none'; sandbox"
-		reverse_proxy proxy:14705
+		reverse_proxy proxy:14705 {
+			import patient
+		}
 	}
 
 	handle_path /livekit* {
-		reverse_proxy voice:7880
+		reverse_proxy voice:7880 {
+			import patient
+		}
 	}
 
 	handle /premium* {
-		reverse_proxy premium:14710
+		reverse_proxy premium:14710 {
+			import patient
+		}
 	}
 
 	# Installers of the apps, see server/downloads
