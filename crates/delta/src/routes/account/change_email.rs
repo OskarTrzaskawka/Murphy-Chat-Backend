@@ -1,6 +1,6 @@
 //! Change account email.
 //! PATCH /account/change/email
-use murphy_database::util::email::validate_email;
+use murphy_database::util::email::{validate_email, EmailLanguage};
 use murphy_database::{Account, Database, ValidatedTicket};
 use murphy_models::v0;
 use rocket::serde::json::Json;
@@ -18,6 +18,7 @@ pub async fn change_email(
     validated_ticket: Option<ValidatedTicket>,
     mut account: Account,
     data: Json<v0::DataChangeEmail>,
+    language: EmailLanguage,
 ) -> Result<EmptyResponse> {
     let data = data.into_inner();
 
@@ -32,7 +33,7 @@ pub async fn change_email(
 
     // Send email verification for new email
     account
-        .start_email_move(db, data.email)
+        .start_email_move(db, data.email, language)
         .await
         .map(|_| EmptyResponse)
 }

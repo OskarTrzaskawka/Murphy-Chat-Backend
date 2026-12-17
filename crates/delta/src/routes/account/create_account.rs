@@ -7,7 +7,7 @@ use murphy_config::config;
 use murphy_database::{
     util::{
         captcha::check_captcha,
-        email::validate_email,
+        email::{validate_email, EmailLanguage},
         password::assert_safe,
         shield::{validate_shield, ShieldValidationInput},
     },
@@ -30,6 +30,7 @@ pub async fn create_account(
     db: &State<Database>,
     data: Json<v0::DataCreateAccount>,
     mut shield: ShieldValidationInput,
+    language: EmailLanguage,
 ) -> Result<EmptyResponse> {
     let data = data.into_inner();
 
@@ -70,7 +71,7 @@ pub async fn create_account(
     };
 
     // Create account
-    let account = Account::register(db, data.email, data.password, data.username).await?;
+    let account = Account::register(db, data.email, data.password, data.username, language).await?;
 
     // Use up the invite
     if let Some(mut invite) = invite {

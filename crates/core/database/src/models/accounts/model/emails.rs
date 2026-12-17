@@ -3,11 +3,15 @@ use super::*;
 /// Codes and links that we send by email
 impl Account {
     /// Send account verification email
-    pub async fn start_email_verification(&mut self, db: &Database) -> Result<()> {
+    pub async fn start_email_verification(
+        &mut self,
+        db: &Database,
+        language: EmailLanguage,
+    ) -> Result<()> {
         let config = config().await;
 
         if !config.api.smtp.host.is_empty() {
-            let templates = email_templates().await;
+            let templates = email_templates(language).await;
 
             let code = format!("{:06}", rand::random::<u32>() % 1_000_000);
 
@@ -35,7 +39,12 @@ impl Account {
     }
 
     /// Send account verification to new email
-    pub async fn start_email_move(&mut self, db: &Database, new_email: String) -> Result<()> {
+    pub async fn start_email_move(
+        &mut self,
+        db: &Database,
+        new_email: String,
+        language: EmailLanguage,
+    ) -> Result<()> {
         // This method should and will never be called on an unverified account,
         // but just validate this just in case.
         if let EmailVerification::Pending { .. } = self.verification {
@@ -45,7 +54,7 @@ impl Account {
         let config = config().await;
 
         if !config.api.smtp.host.is_empty() {
-            let templates = email_templates().await;
+            let templates = email_templates(language).await;
 
             let token = nanoid!(32);
             let url = format!("{}{}", templates.change_email.url, token);
@@ -91,11 +100,12 @@ impl Account {
         &mut self,
         db: &Database,
         existing_account: bool,
+        language: EmailLanguage,
     ) -> Result<()> {
         let config = config().await;
 
         if !config.api.smtp.host.is_empty() {
-            let templates = email_templates().await;
+            let templates = email_templates(language).await;
 
             let template = if existing_account {
                 &templates.reset_existing
@@ -134,11 +144,15 @@ impl Account {
     /// Begin account deletion process by sending confirmation email
     ///
     /// If email verification is not on, the account will be marked for deletion instantly
-    pub async fn start_account_deletion(&mut self, db: &Database) -> Result<()> {
+    pub async fn start_account_deletion(
+        &mut self,
+        db: &Database,
+        language: EmailLanguage,
+    ) -> Result<()> {
         let config = config().await;
 
         if !config.api.smtp.host.is_empty() {
-            let templates = email_templates().await;
+            let templates = email_templates(language).await;
 
             let token = nanoid!(32);
             let url = format!("{}{}", templates.deletion.url, token);

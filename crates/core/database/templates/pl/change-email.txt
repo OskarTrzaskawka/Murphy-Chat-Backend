@@ -1,0 +1,10 @@
+Potwierdź nowy adres e-mail
+
+Ten adres ma być używany na Twoim koncie Murphy Chat.
+
+Potwierdź adres: {{url}}
+
+To nie Ty? Zignoruj tę wiadomość.
+
+Wysłano do {{email}}
+Murphy Chat

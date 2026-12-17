@@ -44,7 +44,7 @@ impl User {
             let config = config().await;
 
             if !config.api.smtp.host.is_empty() {
-                let templates = email_templates().await;
+                let templates = email_templates(Default::default()).await;
 
                 send_email(
                     &config.api.smtp,

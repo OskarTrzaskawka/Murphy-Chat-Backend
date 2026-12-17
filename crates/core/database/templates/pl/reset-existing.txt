@@ -1,0 +1,10 @@
+Masz już konto
+
+Ktoś próbował założyć nowe konto na ten adres, ale konto już istnieje. Jeśli nie pamiętasz hasła, ustaw tutaj nowe.
+
+Ustaw nowe hasło: {{url}}
+
+To nie Ty? Zignoruj tę wiadomość.
+
+Wysłano do {{email}}
+Murphy Chat

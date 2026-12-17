@@ -6,7 +6,7 @@ use tokio::time::sleep;
 use rocket::{serde::json::Json, State};
 use rocket_empty::EmptyResponse;
 use murphy_result::Result;
-use murphy_database::{Database, util::{email::{normalise_email, validate_email}, captcha::check_captcha}, EmailVerification};
+use murphy_database::{Database, util::{email::{normalise_email, validate_email, EmailLanguage}, captcha::check_captcha}, EmailVerification};
 use murphy_models::v0;
 
 /// # Resend Verification
@@ -17,6 +17,7 @@ use murphy_models::v0;
 pub async fn resend_verification(
     db: &State<Database>,
     data: Json<v0::DataResendVerification>,
+    language: EmailLanguage,
 ) -> Result<EmptyResponse> {
     let data = data.into_inner();
 
@@ -43,11 +44,11 @@ pub async fn resend_verification(
         match account.verification {
             EmailVerification::Verified => {
                 // Send password reset if already verified
-                account.start_password_reset(db, true).await?;
+                account.start_password_reset(db, true, language).await?;
             }
             EmailVerification::Pending { .. } => {
                 // Resend if not verified yet
-                account.start_email_verification(db).await?;
+                account.start_email_verification(db, language).await?;
             }
             // Ignore if pending for another email,
             // this should be re-initiated from settings.

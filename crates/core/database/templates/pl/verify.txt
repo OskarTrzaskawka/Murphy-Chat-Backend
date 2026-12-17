@@ -1,0 +1,8 @@
+Twój kod do Murphy Chat: {{code}}
+
+Wpisz go w Murphy Chat, aby dokończyć rejestrację. Działa przez 5 minut. Nikomu go nie podawaj.
+
+Nie zakładasz konta? Zignoruj tę wiadomość.
+
+Wysłano do {{email}}
+Murphy Chat

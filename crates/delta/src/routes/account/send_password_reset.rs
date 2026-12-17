@@ -7,7 +7,7 @@ use rocket::serde::json::Json;
 use rocket::State;
 use rocket_empty::EmptyResponse;
 use murphy_result::Result;
-use murphy_database::{Database, EmailVerification, util::{email::{normalise_email, validate_email}, captcha::check_captcha}};
+use murphy_database::{Database, EmailVerification, util::{email::{normalise_email, validate_email, EmailLanguage}, captcha::check_captcha}};
 use murphy_models::v0;
 
 /// # Send Password Reset
@@ -18,6 +18,7 @@ use murphy_models::v0;
 pub async fn send_password_reset(
     db: &State<Database>,
     data: Json<v0::DataSendPasswordReset>,
+    language: EmailLanguage,
 ) -> Result<EmptyResponse> {
     let data = data.into_inner();
 
@@ -42,7 +43,7 @@ pub async fn send_password_reset(
         .await
     {
         if !matches!(account.verification, EmailVerification::Pending { .. }) {
-            if let Err(e) = account.start_password_reset(db, false).await {
+            if let Err(e) = account.start_password_reset(db, false, language).await {
                 murphy_config::capture_error(&e);
             }
         }

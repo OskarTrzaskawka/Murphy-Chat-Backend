@@ -11,7 +11,7 @@ use crate::{
     events::client::EventV1,
     stored_token,
     util::{
-        email::{email_templates, normalise_email, send_email},
+        email::{email_templates, normalise_email, send_email, EmailLanguage},
         password::hash_password,
     },
 };
@@ -294,6 +294,24 @@ impl Account {
         plaintext_password: String,
         verify_email: bool,
     ) -> Result<Account> {
+        Self::new_in(
+            db,
+            email,
+            plaintext_password,
+            verify_email,
+            EmailLanguage::default(),
+        )
+        .await
+    }
+
+    /// Create a new account, with emails in some language
+    async fn new_in(
+        db: &Database,
+        email: String,
+        plaintext_password: String,
+        verify_email: bool,
+        language: EmailLanguage,
+    ) -> Result<Account> {
         // Get a normalised representation of the user's email
         let email_normalised = normalise_email(email.clone());
 
@@ -304,9 +322,9 @@ impl Account {
         {
             // Resend account verification or send password reset
             if let EmailVerification::Pending { .. } = &account.verification {
-                account.start_email_verification(db).await?;
+                account.start_email_verification(db, language).await?;
             } else {
-                account.start_password_reset(db, true).await?;
+                account.start_password_reset(db, true, language).await?;
             }
 
             Ok(account)
@@ -334,7 +352,7 @@ impl Account {
 
             // Send email verification
             if verify_email {
-                account.start_email_verification(db).await?;
+                account.start_email_verification(db, language).await?;
             } else {
                 account.save(db).await?;
             }
@@ -358,6 +376,7 @@ impl Account {
         email: String,
         plaintext_password: String,
         username: Option<String>,
+        language: EmailLanguage,
     ) -> Result<Account> {
         let existing = db
             .fetch_account_by_normalised_email(&normalise_email(email.clone()))
@@ -367,15 +386,15 @@ impl Account {
             if let EmailVerification::Pending { .. } = &account.verification {
                 account.password = hash_password(plaintext_password)?;
                 account.pending_username = username;
-                account.start_email_verification(db).await?;
+                account.start_email_verification(db, language).await?;
             } else {
-                account.start_password_reset(db, true).await?;
+                account.start_password_reset(db, true, language).await?;
             }
 
             return Ok(account);
         }
 
-        let mut account = Account::new(db, email, plaintext_password, true).await?;
+        let mut account = Account::new_in(db, email, plaintext_password, true, language).await?;
         account.pending_username = username;
 
         // There is nothing to wait for if emails are turned off

@@ -3,7 +3,7 @@
 use rocket::State;
 use rocket_empty::EmptyResponse;
 use murphy_result::{create_error, Result};
-use murphy_database::{Database, Account, ValidatedTicket};
+use murphy_database::{util::email::EmailLanguage, Database, Account, ValidatedTicket};
 /// # Delete Account
 ///
 /// Request to have an account deleted.
@@ -13,13 +13,14 @@ pub async fn delete_account(
     db: &State<Database>,
     mut account: Account,
     validated_ticket: Option<ValidatedTicket>,
+    language: EmailLanguage,
 ) -> Result<EmptyResponse> {
     if account.mfa.is_active() && validated_ticket.is_none() {
         return Err(create_error!(InvalidCredentials));
     }
 
     account
-        .start_account_deletion(db)
+        .start_account_deletion(db, language)
         .await
         .map(|_| EmptyResponse)
 }

@@ -30,6 +30,60 @@ pub fn normalise_email(original: String) -> String {
     clean.to_lowercase()
 }
 
+/// Language of the emails that someone gets
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EmailLanguage {
+    #[default]
+    English,
+    Polish,
+}
+
+impl EmailLanguage {
+    /// Pick a language like the website does, from what the browser asks for
+    pub fn from_header(accept_language: &str) -> EmailLanguage {
+        accept_language
+            .split(',')
+            .filter_map(|entry| {
+                match entry.trim().split(['-', ';']).next()?.to_lowercase().as_str() {
+                    "en" => Some(EmailLanguage::English),
+                    "pl" => Some(EmailLanguage::Polish),
+                    _ => None,
+                }
+            })
+            .next()
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(feature = "rocket-impl")]
+#[async_trait]
+impl<'r> rocket::request::FromRequest<'r> for EmailLanguage {
+    type Error = std::convert::Infallible;
+
+    async fn from_request(
+        request: &'r rocket::Request<'_>,
+    ) -> rocket::request::Outcome<Self, Self::Error> {
+        rocket::request::Outcome::Success(
+            request
+                .headers()
+                .get_one("accept-language")
+                .map(EmailLanguage::from_header)
+                .unwrap_or_default(),
+        )
+    }
+}
+
+#[cfg(feature = "rocket-impl")]
+impl<'r> revolt_rocket_okapi::request::OpenApiFromRequest<'r> for EmailLanguage {
+    fn from_request_input(
+        _gen: &mut revolt_rocket_okapi::r#gen::OpenApiGenerator,
+        _name: String,
+        _required: bool,
+    ) -> revolt_rocket_okapi::Result<revolt_rocket_okapi::request::RequestHeaderInput> {
+        Ok(revolt_rocket_okapi::request::RequestHeaderInput::None)
+    }
+}
+
 /// Email template
 #[derive(Clone)]
 pub struct Template {
@@ -66,7 +120,7 @@ pub struct Templates {
     pub suspension: Template,
 }
 
-pub async fn email_templates() -> Templates {
+pub async fn email_templates(language: EmailLanguage) -> Templates {
     let config = config().await;
 
     if std::env::var("TEST_DB").is_ok() {
@@ -109,39 +163,68 @@ pub async fn email_templates() -> Templates {
             },
         }
     } else {
+        // Text and web version of a template, in the right language
+        macro_rules! template {
+            ($name:literal) => {
+                match language {
+                    EmailLanguage::English => (
+                        include_str!(concat!("../../templates/", $name, ".txt")),
+                        include_str!(concat!("../../templates/", $name, ".html")),
+                    ),
+                    EmailLanguage::Polish => (
+                        include_str!(concat!("../../templates/pl/", $name, ".txt")),
+                        include_str!(concat!("../../templates/pl/", $name, ".html")),
+                    ),
+                }
+            };
+        }
+        let title = |english: &str, polish: &str| {
+            match language {
+                EmailLanguage::English => english,
+                EmailLanguage::Polish => polish,
+            }
+            .to_string()
+        };
+
+        let verify = template!("verify");
+        let change_email = template!("change-email");
+        let reset = template!("reset");
+        let reset_existing = template!("reset-existing");
+        let deletion = template!("deletion");
+
         // Pictures in emails come from the website
         let html = |template: &str| Some(template.replace("{{app}}", &config.hosts.app));
 
         Templates {
             verify: Template {
-                title: "Your Murphy Chat code".into(),
-                text: include_str!("../../templates/verify.txt").into(),
+                title: title("Your Murphy Chat code", "Twój kod do Murphy Chat"),
+                text: verify.0.into(),
                 url: Default::default(),
-                html: html(include_str!("../../templates/verify.html")),
+                html: html(verify.1),
             },
             change_email: Template {
-                title: "Confirm your new email for Murphy Chat".into(),
-                text: include_str!("../../templates/change-email.txt").into(),
+                title: title("Confirm your new email for Murphy Chat", "Potwierdź nowy adres e-mail w Murphy Chat"),
+                text: change_email.0.into(),
                 url: format!("{}/login/verify/", config.hosts.app),
-                html: html(include_str!("../../templates/change-email.html")),
+                html: html(change_email.1),
             },
             reset: Template {
-                title: "Set a new Murphy Chat password".into(),
-                text: include_str!("../../templates/reset.txt").into(),
+                title: title("Set a new Murphy Chat password", "Ustaw nowe hasło do Murphy Chat"),
+                text: reset.0.into(),
                 url: format!("{}/login/reset/", config.hosts.app),
-                html: html(include_str!("../../templates/reset.html")),
+                html: html(reset.1),
             },
             reset_existing: Template {
-                title: "You already have a Murphy Chat account".into(),
-                text: include_str!("../../templates/reset-existing.txt").into(),
+                title: title("You already have a Murphy Chat account", "Masz już konto w Murphy Chat"),
+                text: reset_existing.0.into(),
                 url: format!("{}/login/reset/", config.hosts.app),
-                html: html(include_str!("../../templates/reset-existing.html")),
+                html: html(reset_existing.1),
             },
             deletion: Template {
-                title: "Confirm that you want to delete your account".into(),
-                text: include_str!("../../templates/deletion.txt").into(),
+                title: title("Confirm that you want to delete your account", "Potwierdź usunięcie konta"),
+                text: deletion.0.into(),
                 url: format!("{}/login/delete/", config.hosts.app),
-                html: html(include_str!("../../templates/deletion.html")),
+                html: html(deletion.1),
             },
             suspension: Template {
                 title: "Your Murphy Chat account is suspended".to_string(),
@@ -252,4 +335,24 @@ pub fn validate_email(email: &str) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EmailLanguage;
+
+    #[test]
+    fn email_language() {
+        for (header, language) in [
+            ("pl-PL,pl;q=0.9,en-US;q=0.8", EmailLanguage::Polish),
+            ("en-GB,en;q=0.9,pl;q=0.8", EmailLanguage::English),
+            ("de-DE,de;q=0.9,pl;q=0.5", EmailLanguage::Polish),
+            ("PL", EmailLanguage::Polish),
+            ("ja", EmailLanguage::English),
+            ("*", EmailLanguage::English),
+            ("", EmailLanguage::English),
+        ] {
+            assert_eq!(EmailLanguage::from_header(header), language, "{header}");
+        }
+    }
 }

@@ -1,0 +1,10 @@
+Ustaw nowe hasło
+
+Oto link do ustawienia nowego hasła. Działa przez 24 godziny.
+
+Ustaw hasło: {{url}}
+
+To nie Ty? Zignoruj tę wiadomość, Twoje hasło się nie zmieni.
+
+Wysłano do {{email}}
+Murphy Chat

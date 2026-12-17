@@ -1,0 +1,10 @@
+Usunąć konto?
+
+Potwierdź, że chcesz usunąć swoje konto Murphy Chat.
+
+Usuń moje konto: {{url}}
+
+To nie Ty? Zmień teraz hasło, bo ktoś inny może mieć dostęp do Twojego konta.
+
+Wysłano do {{email}}
+Murphy Chat
