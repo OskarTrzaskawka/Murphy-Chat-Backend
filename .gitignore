@@ -15,3 +15,4 @@ node_modules
 /server/.built
 /server/.caddy-started
 /server/frontend
+/server/downloads
