@@ -31,6 +31,13 @@
 		respond `{"api":"https://{$DOMAIN}/api"}`
 	}
 
+	# Lets the Android app open links to the chat. The fingerprint is that of the
+	# key which the app is signed with
+	handle /.well-known/assetlinks.json {
+		header Content-Type application/json
+		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.themurphybot.chat","sha256_cert_fingerprints":["3E:40:A0:33:6F:48:B5:83:78:42:AD:7E:56:F1:27:76:C9:7D:38:C4:9B:67:83:68:05:29:B6:BC:0F:2F:5B:F1"]}}]`
+	}
+
 	# Only services inside Docker may use these
 	@internal path /api/internal* /api/metrics* /files/mod/* /proxy/scalar* /files/scalar*
 	handle @internal {
