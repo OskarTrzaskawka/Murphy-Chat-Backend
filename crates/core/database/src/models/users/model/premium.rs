@@ -1,4 +1,6 @@
 use super::*;
+use crate::Member;
+use murphy_result::ErrorType;
 
 #[allow(clippy::disallowed_methods)]
 /// What people may do, and what they get for Murphy Premium
