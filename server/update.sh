@@ -11,8 +11,12 @@ flock -n 9 || exit 0
 set -a; source .env; set +a
 
 if [[ ${1:-} == web ]]; then
+  page="ghcr.io/$GITHUB_OWNER/murphy-chat-frontend:latest"
+  old=$(docker image inspect --format '{{.Id}}' "$page" 2>/dev/null || true)
   if [[ ${BUILD:-github} == local ]]; then bash build.sh web; else docker compose pull web; fi
   docker compose run --rm --no-deps web
+  # poprzednia wersja strony nie jest już potrzebna
+  [[ -z $old || $old == "$(docker image inspect --format '{{.Id}}' "$page")" ]] || docker image rm "$old" >/dev/null 2>&1 || true
   echo "Strona zaktualizowana."
   exit
 fi

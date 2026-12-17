@@ -40,3 +40,5 @@ case ${1:-} in
 esac
 
 docker buildx prune --builder "$builder" --force --max-used-space 12gb >/dev/null 2>&1 || true
+# następne budowanie samo go włączy, do tego czasu nie zajmuje pamięci
+docker buildx stop "$builder" >/dev/null 2>&1 || true
