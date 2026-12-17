@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use murphy_result::Result;
 #[cfg(feature = "rocket-impl")]
 use rocket::request::FromParam;
@@ -45,32 +43,9 @@ impl<'a> Reference<'a> {
         db.fetch_channel(self.id).await
     }
 
-    /// Fetch invite from Ref or create invite to server if discoverable
+    /// Fetch invite from Ref, by a public server or by a custom address
     pub async fn as_invite(&self, db: &Database) -> Result<Invite> {
-        if ulid::Ulid::from_str(self.id).is_ok() {
-            let server = self.as_server(db).await?;
-            if !server.discoverable {
-                return Err(create_error!(NotFound));
-            }
-
-            Ok(Invite::Server {
-                code: self.id.to_string(),
-                server: server.id,
-                creator: server.owner,
-                channel: server
-                    .channels
-                    .into_iter()
-                    .next()
-                    .ok_or(create_error!(NotFound))?,
-                max_uses: None,
-                uses: 0,
-                expires: None,
-            })
-        } else {
-            let invite = db.fetch_invite(self.id).await?;
-
-            Ok(invite)
-        }
+        Invite::find(db, self.id).await
     }
 
     /// Fetch message from Ref

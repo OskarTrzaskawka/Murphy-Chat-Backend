@@ -19,6 +19,12 @@ pub trait AbstractServers: Sync + Send {
 
     async fn fetch_owned_servers(&self, user_id: &str) -> Result<Vec<Server>>;
 
+    /// Fetch a server by its custom address
+    async fn fetch_server_by_address(&self, address: &str) -> Result<Server>;
+
+    /// Fetch every server that asked to be in the public list
+    async fn fetch_discoverable_servers(&self) -> Result<Vec<Server>>;
+
     /// Update a server with new information
     async fn update_server(
         &self,

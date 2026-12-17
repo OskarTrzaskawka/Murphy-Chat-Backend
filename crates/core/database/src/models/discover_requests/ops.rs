@@ -32,4 +32,7 @@ pub trait AbstractDiscoverRequest: Sync + Send {
 
     /// Fetch if the item is banned from being requested. If the item is Some, then the item is banned.
     async fn get_discover_ban(&self, item_type: DiscoverRequestType, item: &str) -> Result<bool>;
+
+    /// Keep something out of the public list for good
+    async fn insert_discover_ban(&self, item_type: DiscoverRequestType, item: &str) -> Result<()>;
 }

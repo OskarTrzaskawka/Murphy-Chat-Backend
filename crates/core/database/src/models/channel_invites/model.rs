@@ -1,7 +1,7 @@
 use iso8601_timestamp::{Timestamp};
 use murphy_result::{create_error, Result};
 
-use crate::{Channel, Database, User};
+use crate::{Channel, Database, Server, User};
 
 static ALPHABET: [char; 54] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J',
@@ -109,23 +109,38 @@ impl Invite {
         Ok(invite)
     }
     
-    /// Resolve an invite by its ID or by a public server ID
+    /// Invite that isn't stored, because the server itself lets people in
+    fn open_door(server: Server, code: &str) -> Result<Invite> {
+        let channel = server
+            .channels
+            .into_iter()
+            .next()
+            .ok_or_else(|| create_error!(NotFound))?;
+
+        Ok(Invite::Server {
+            code: code.to_string(),
+            server: server.id,
+            creator: server.owner,
+            channel,
+            max_uses: None,
+            uses: 0,
+            expires: None,
+        })
+    }
+
+    /// Resolve an invite by its ID, by a public server ID or by a custom address
     pub async fn find(db: &Database, code: &str) -> Result<Invite> {
         if let Ok(invite) = db.fetch_invite(code).await {
             return Ok(invite);
         } else if let Ok(server) = db.fetch_server(code).await {
             if server.discoverable {
-                if let Some(channel) = server.channels.into_iter().next() {
-                    return Ok(Invite::Server {
-                        code: code.to_string(),
-                        server: server.id,
-                        creator: server.owner,
-                        channel,
-                        max_uses: None,
-                        uses: 0,
-                        expires: None,
-                    });
-                }
+                return Invite::open_door(server, code);
+            }
+        } else if let Ok(server) = db.fetch_server_by_address(&code.to_lowercase()).await {
+            // the address waits for the owner in case they get Premium again
+            if server.has_premium() {
+                let address = server.address.clone().unwrap_or_default();
+                return Invite::open_door(server, &address);
             }
         }
 

@@ -143,6 +143,7 @@ bots = [10, 10]
 auth = [15, 10]
 "auth/delete" = [10, 5]
 swagger = [30, 30]
+discover = [20, 10]
 internal = [255, 10]
 "safety/report" = [3, 15]
 
@@ -419,6 +420,12 @@ server_emoji = 250
 server_stickers = 60
 server_roles = 250
 server_channels = 300
+
+[features.limits.premium_server_members]
+# Everybody in such a server gets at least these, also without Premium
+message_length = 3000
+message_attachments = 8
+video_resolution = [1920, 1080]
 
 [features.advanced]
 # The max amount of messages the rabbitmq provider/db mention adder job will delay for before forcing handling of a channel.

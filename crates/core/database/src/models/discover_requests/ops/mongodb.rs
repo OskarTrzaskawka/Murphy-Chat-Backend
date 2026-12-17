@@ -104,7 +104,17 @@ impl AbstractDiscoverRequest for MongoDb {
             self,
             find_one,
             DISCOVER_BANS_COL,
-            doc! {"request_type": bson::to_bson(&item_type).expect("failed to serialize"), "request_id": item}
+            doc! {"type": bson::to_bson(&item_type).expect("failed to serialize"), "item_id": item}
         )?.ok_or_else(|| create_error!(NotFound)).map(|_: DiscoverBan| true)
+    }
+
+    /// Keep something out of the public list for good
+    async fn insert_discover_ban(&self, item_type: DiscoverRequestType, item: &str) -> Result<()> {
+        let ban = DiscoverBan {
+            id: ulid::Ulid::new().to_string(),
+            item_type,
+            item_id: item.to_string(),
+        };
+        query!(self, insert_one, DISCOVER_BANS_COL, &ban).map(|_| ())
     }
 }

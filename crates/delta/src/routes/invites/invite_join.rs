@@ -22,11 +22,10 @@ pub async fn join(
 
     let invite = target.as_invite(db).await?;
 
-    // Joining a discoverable server by its ID uses an unstored invite, so there's no use to consume
-    let is_discoverable_server =
-        matches!(&invite, Invite::Server { code, server, .. } if code == server);
+    // Public servers and custom addresses use an unstored invite, so there's no use to consume
+    let is_stored = db.fetch_invite(invite.code()).await.is_ok();
 
-    if !is_discoverable_server && db.consume_invite_use(invite.code()).await?.is_none() {
+    if is_stored && db.consume_invite_use(invite.code()).await?.is_none() {
         return Err(create_error!(NotFound));
     }
 
@@ -38,7 +37,7 @@ pub async fn join(
             let (_, channels) = Member::create(db, &server, &user, None).await?;
 
             // Each person counts for one inviter only, so joining again changes nothing
-            if !is_discoverable_server
+            if is_stored
                 && *creator != user.id
                 && db.set_invited_by(&user.id, creator).await.unwrap_or(false)
             {

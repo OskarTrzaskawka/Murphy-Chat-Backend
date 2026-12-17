@@ -84,6 +84,14 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub premium_until: Option<Timestamp>,
 
+        /// Custom address of the server, it works as an invite that never expires
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub address: Option<String>,
+
+        /// How the server appears in the public list
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub listing: Option<ServerListing>,
+
         /// Approximate amount of members in the server
         pub approximate_member_count: usize,
     },
@@ -132,6 +140,109 @@ auto_derived!(
         SystemMessages,
         Icon,
         Banner,
+        Address,
+        Listing,
+    }
+
+    /// What a server in the public list is about
+    #[derive(Copy, Hash)]
+    pub enum ServerCategory {
+        Community,
+        Gaming,
+        Music,
+        Entertainment,
+        Art,
+        Technology,
+        Education,
+        Support,
+        Other,
+    }
+
+    /// How a server appears in the public list
+    #[cfg_attr(feature = "validator", derive(Validate))]
+    pub struct ServerListing {
+        /// What it is about
+        pub category: ServerCategory,
+        /// Language that people write in, as two letters
+        #[cfg_attr(feature = "validator", validate(length(min = 2, max = 2)))]
+        pub language: String,
+        /// Words that help to find it
+        #[cfg_attr(feature = "validator", validate(length(max = 5)))]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub tags: Vec<String>,
+    }
+
+    /// What is missing before a server can be in the public list
+    pub struct ServerListingStatus {
+        /// Whether people can find it right now
+        pub listed: bool,
+        /// Whether it may be in the list
+        pub qualifies: bool,
+        /// Whether we removed it and it can't come back
+        pub banned: bool,
+        pub has_icon: bool,
+        pub has_description: bool,
+        pub members: u32,
+        pub members_needed: u32,
+        pub days: u32,
+        pub days_needed: u32,
+    }
+
+    /// Server in the public list
+    pub struct ListedServer {
+        #[cfg_attr(feature = "serde", serde(rename = "_id"))]
+        pub id: String,
+        pub name: String,
+        pub description: String,
+        pub icon: File,
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub banner: Option<File>,
+        pub category: ServerCategory,
+        pub language: String,
+        pub tags: Vec<String>,
+        pub members: u32,
+        pub online: u32,
+        /// Whether its owner has Murphy Premium
+        pub premium: bool,
+        /// Whether it belongs to the Murphy team
+        pub official: bool,
+    }
+
+    /// Order of the public list
+    #[derive(Copy)]
+    #[cfg_attr(feature = "rocket", derive(rocket::FromFormField))]
+    pub enum ServerListOrder {
+        Popular,
+        Active,
+        New,
+    }
+
+    /// What to look for in the public list
+    #[cfg_attr(feature = "rocket", derive(FromForm))]
+    pub struct OptionsServerList {
+        /// Words from the name, the description or the tags
+        pub query: Option<String>,
+        /// Only servers about this, by the name of the category
+        pub category: Option<String>,
+        /// Only servers in this language, as two letters
+        pub language: Option<String>,
+        /// What comes first
+        pub order: Option<ServerListOrder>,
+        /// How many to skip
+        pub skip: Option<usize>,
+    }
+
+    /// Part of the public list
+    pub struct ServerListResponse {
+        pub servers: Vec<ListedServer>,
+        /// How many there are in total
+        pub total: u32,
+    }
+
+    /// Custom address of a server
+    pub struct DataSetServerAddress {
+        /// Small letters, digits and hyphens
+        pub address: String,
     }
 
     /// Optional fields on server object

@@ -324,7 +324,11 @@ pub async fn ingress(
 
             let user = Reference::from_unchecked(user_id).as_user(db).await?;
 
-            let user_limits = user.limits().await;
+            let server = match &server_id {
+                Some(id) => Reference::from_unchecked(id).as_server(db).await.ok(),
+                None => None,
+            };
+            let user_limits = user.limits_in(server.as_ref()).await;
 
             // forbid any size which goes over the limit and also limit the aspect ratio to stop people from making too tall or too wide and bypassing the limit.
             // TODO: figure out how to track audio stream quality

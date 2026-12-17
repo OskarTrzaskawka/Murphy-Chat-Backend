@@ -437,6 +437,15 @@ pub struct ServerLimits {
     pub server_channels: usize,
 }
 
+/// What people get inside of a server that has Murphy Premium, unless their own
+/// limits are higher
+#[derive(Deserialize, Debug, Clone)]
+pub struct PremiumServerMemberLimits {
+    pub message_length: usize,
+    pub message_attachments: usize,
+    pub video_resolution: [u32; 2],
+}
+
 #[derive(Deserialize, Debug, Clone)]
 pub struct FeaturesLimits {
     pub outgoing_friend_requests: usize,
@@ -463,6 +472,8 @@ pub struct FeaturesLimitsCollection {
     pub premium: FeaturesLimits,
     /// For servers whose owner has Murphy Premium, in place of the global ones
     pub premium_server: ServerLimits,
+    /// For everybody in such a server
+    pub premium_server_members: PremiumServerMemberLimits,
 
     #[serde(flatten)]
     pub roles: HashMap<String, FeaturesLimits>,

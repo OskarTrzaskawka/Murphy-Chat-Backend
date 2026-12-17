@@ -1,16 +1,15 @@
-use murphy_config::config;
 use murphy_database::{
-    util::reference::Reference, Database, DiscoverRequestStatus, DiscoverRequestType, User,
+    util::{permissions::DatabasePermissionQuery, reference::Reference},
+    Database, DiscoverRequestType, PartialServer, User,
 };
-
-use murphy_result::{create_error, Result};
+use murphy_permissions::{calculate_server_permissions, ChannelPermission, PermissionQuery};
+use murphy_result::Result;
 use rocket::State;
 use rocket_empty::EmptyResponse;
 
-/// # Delete Discover request
+/// # Remove server from the public list
 ///
-/// This cannot be used if your request is no longer in the queue (ie approved or rejected).
-/// If you wish to reapply after a rejection, submit another POST.
+/// The Murphy team can also do this to other servers, which then can't come back.
 #[openapi(tag = "Discover")]
 #[delete("/<server>/discover")]
 pub async fn discover_remove(
@@ -18,43 +17,27 @@ pub async fn discover_remove(
     server: Reference<'_>,
     user: User,
 ) -> Result<EmptyResponse> {
-    let config = config().await;
-    if !config.production {
-        return Err(create_error!(NoEffect));
+    let mut server = server.as_server(db).await?;
+    let mut query = DatabasePermissionQuery::new(db, &user).server(&server);
+    let permissions = calculate_server_permissions(&mut query).await;
+    let is_member = query.are_we_a_member().await;
+
+    if user.is_team() && !is_member {
+        db.insert_discover_ban(DiscoverRequestType::Server, &server.id)
+            .await?;
+    } else {
+        permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageServer)?;
     }
 
-    let server = server.as_server(db).await?;
-    if server.owner != user.id && !user.privileged {
-        return Err(create_error!(NotOwner));
-    }
-
-    if db
-        .get_discover_ban(DiscoverRequestType::Server, &server.id)
+    server
+        .update(
+            db,
+            PartialServer {
+                discoverable: Some(false),
+                ..Default::default()
+            },
+            vec![],
+        )
         .await
-        .is_ok()
-    {
-        return Err(create_error!(Banned));
-    }
-
-    let ret = db
-        .fetch_discover_request_by_item_id(DiscoverRequestType::Server, &server.id)
-        .await?;
-
-    match ret.status {
-        DiscoverRequestStatus::Approved(_) => Err(create_error!(ContactSupport {
-            locale: "discover.server_removal_approved".to_string(),
-            msg: "Contact support to have your server removed from Discover".to_string()
-        })),
-        DiscoverRequestStatus::Removed(_) => Err(create_error!(ContactSupport {
-            locale: "discover.server_removal_removed".to_string(),
-            msg: "Your server has been removed from discover, contact support for more information"
-                .to_string()
-        })),
-        DiscoverRequestStatus::Denied(_) => Err(create_error!(NoEffect)),
-        DiscoverRequestStatus::Pending | DiscoverRequestStatus::UnderReview => {
-            db.delete_discover_request(ret.request_type, &ret.request_id)
-                .await?;
-            Ok(EmptyResponse)
-        }
-    }
+        .map(|_| EmptyResponse)
 }

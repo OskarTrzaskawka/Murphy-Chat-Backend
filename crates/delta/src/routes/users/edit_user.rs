@@ -246,7 +246,7 @@ mod test {
                 .json(&json!({ "look": look }))
                 .dispatch()
         };
-        let look = json!({ "colours": ["#ff6b5e", "#5e8bff"], "frame": "neon", "name": "shine", "font": "pixel", "effect": "snow", "border": "vines", "plate": "night" });
+        let look = json!({ "colours": ["#ff6b5e", "#5e8bff"], "frame": "dragon", "name": "shine", "font": "pixel", "effect": "christmas", "border": "ocean", "plate": "night" });
 
         assert_eq!(set(look.clone()).await.status(), Status::Forbidden);
 
@@ -273,7 +273,7 @@ mod test {
         let response = set(look).await;
         assert_eq!(response.status(), Status::Ok);
         let edited: v0::User = response.into_json().await.unwrap();
-        assert_eq!(edited.look.unwrap().frame.as_deref(), Some("neon"));
+        assert_eq!(edited.look.unwrap().frame.as_deref(), Some("dragon"));
         assert!(edited.awards.iter().any(|award| award.id == "premium"));
         assert!(edited.awards.iter().any(|award| award.id == "pioneer"));
 

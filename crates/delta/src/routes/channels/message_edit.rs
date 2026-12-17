@@ -28,14 +28,15 @@ pub async fn edit(
         })
     })?;
 
+    let channel = target.as_channel(db).await?;
+
     Message::validate_sum(
         &edit.content,
         edit.embeds.as_deref().unwrap_or_default(),
-        user.limits().await.message_length,
+        user.limits_in_channel(db, &channel).await.message_length,
     )?;
 
     // Ensure we have permissions to send a message
-    let channel = target.as_channel(db).await?;
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
     let permissions = calculate_channel_permissions(&mut query).await;
 

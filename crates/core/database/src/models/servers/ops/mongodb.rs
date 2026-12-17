@@ -54,6 +54,17 @@ impl AbstractServers for MongoDb {
         )
     }
 
+    /// Fetch a server by its custom address
+    async fn fetch_server_by_address(&self, address: &str) -> Result<Server> {
+        query!(self, find_one, COL, doc! { "address": address })?
+            .ok_or_else(|| create_error!(NotFound))
+    }
+
+    /// Fetch every server that asked to be in the public list
+    async fn fetch_discoverable_servers(&self) -> Result<Vec<Server>> {
+        query!(self, find, COL, doc! { "discoverable": true })
+    }
+
     /// Update a server with new information
     async fn update_server(
         &self,
@@ -171,6 +182,8 @@ impl IntoDocumentPath for FieldsServer {
     fn as_path(&self) -> Option<&'static str> {
         Some(match self {
             FieldsServer::Banner => "banner",
+            FieldsServer::Address => "address",
+            FieldsServer::Listing => "listing",
             FieldsServer::Categories => "categories",
             FieldsServer::Description => "description",
             FieldsServer::Icon => "icon",

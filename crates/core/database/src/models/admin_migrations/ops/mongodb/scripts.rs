@@ -26,7 +26,7 @@ struct MigrationInfo {
     revision: i32,
 }
 
-pub const LATEST_REVISION: i32 = 57; // MUST BE +1 to last migration
+pub const LATEST_REVISION: i32 = 58; // MUST BE +1 to last migration
 
 pub async fn migrate_database(db: &MongoDb) {
     let migrations = db.col::<Document>("migrations");
@@ -1693,6 +1693,30 @@ pub async fn run_migrations(db: &MongoDb, revision: i32) -> i32 {
                 .await
                 .expect("Failed to encrypt an account's secrets");
         }
+    };
+
+    if revision <= 57 {
+        info!("Running migration [revision 57 / 17-12-2026]: Add custom addresses and the public list of servers");
+
+        db.db()
+            .run_command(doc! {
+                "createIndexes": "servers",
+                "indexes": [
+                    {
+                        "key": { "address": 1_i32 },
+                        "name": "address",
+                        "unique": true,
+                        "partialFilterExpression": { "address": { "$type": "string" } }
+                    },
+                    {
+                        "key": { "discoverable": 1_i32 },
+                        "name": "discoverable",
+                        "partialFilterExpression": { "discoverable": true }
+                    }
+                ]
+            })
+            .await
+            .expect("Failed to create servers index");
     };
 
     // Reminder to update LATEST_REVISION when adding new migrations.

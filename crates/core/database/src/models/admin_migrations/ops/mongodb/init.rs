@@ -153,6 +153,25 @@ pub async fn create_database(db: &MongoDb) {
     .expect("Failed to create username index.");
 
     db.run_command(doc! {
+        "createIndexes": "servers",
+        "indexes": [
+            {
+                "key": { "address": 1_i32 },
+                "name": "address",
+                "unique": true,
+                "partialFilterExpression": { "address": { "$type": "string" } }
+            },
+            {
+                "key": { "discoverable": 1_i32 },
+                "name": "discoverable",
+                "partialFilterExpression": { "discoverable": true }
+            }
+        ]
+    })
+    .await
+    .expect("Failed to create servers index.");
+
+    db.run_command(doc! {
         "createIndexes": "messages",
         "indexes": [
             {

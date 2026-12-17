@@ -76,6 +76,19 @@ pub struct LimitsConfig {
     pub premium: UserLimits,
     /// Limits of servers whose owner has Murphy Premium
     pub premium_server: ServerLimits,
+    /// Limits of everybody in such a server, unless their own are higher
+    pub premium_server_members: PremiumServerMemberLimits,
+}
+
+/// # Limits in servers with Premium
+#[derive(Serialize, JsonSchema, Debug)]
+pub struct PremiumServerMemberLimits {
+    /// Max message content length
+    message_length: i64,
+    /// max message attachments
+    message_attachments: i64,
+    /// max video resolution (width, height)
+    video_resolution: [i64; 2],
 }
 
 /// # Server limits
@@ -266,6 +279,14 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
                     server_stickers: config.features.limits.premium_server.server_stickers as i64,
                     server_roles: config.features.limits.premium_server.server_roles as i64,
                     server_channels: config.features.limits.premium_server.server_channels as i64,
+                },
+                premium_server_members: {
+                    let limits = config.features.limits.premium_server_members;
+                    PremiumServerMemberLimits {
+                        message_length: limits.message_length as i64,
+                        message_attachments: limits.message_attachments as i64,
+                        video_resolution: limits.video_resolution.map(i64::from),
+                    }
                 },
             },
             legal_links: LegalLinks {

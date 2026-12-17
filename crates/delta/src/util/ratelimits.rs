@@ -69,6 +69,7 @@ impl<'a> RatelimitResolver<Request<'a>> for DeltaRatelimits {
                     }
                 }
                 ("swagger", _, _, _) => ("swagger", None),
+                ("discover", _, _, _) => ("discover", None),
                 ("internal", _, _, _) => ("internal", None),
                 ("safety", Some("report"), _, _) => ("safety/report", None),
                 _ => ("fallback", None),

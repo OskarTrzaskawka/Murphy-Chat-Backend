@@ -72,6 +72,15 @@ auto_derived_partial!(
         /// Until when the owner shares their Murphy Premium with this server
         #[serde(skip_serializing_if = "Option::is_none")]
         pub premium_until: Option<Timestamp>,
+
+        /// Custom address, it works as an invite for as long as there is Premium
+        /// and stays reserved after that
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub address: Option<String>,
+
+        /// How this server appears in the public list
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub listing: Option<v0::ServerListing>,
     },
     "PartialServer"
 );
@@ -159,6 +168,8 @@ auto_derived!(
         SystemMessages,
         Icon,
         Banner,
+        Address,
+        Listing,
     }
 
     /// Optional fields on server object
@@ -267,6 +278,8 @@ impl Server {
             roles: HashMap::new(),
             system_messages: None,
             premium_until: owner.premium_until().await,
+            address: None,
+            listing: None,
         };
 
         let channels: Vec<Channel> = if create_default_channels {
@@ -337,6 +350,8 @@ impl Server {
             FieldsServer::SystemMessages => self.system_messages = None,
             FieldsServer::Icon => self.icon = None,
             FieldsServer::Banner => self.banner = None,
+            FieldsServer::Address => self.address = None,
+            FieldsServer::Listing => self.listing = None,
         }
     }
 

@@ -50,6 +50,26 @@ impl AbstractServers for ReferenceDb {
             .collect())
     }
 
+    /// Fetch a server by its custom address
+    async fn fetch_server_by_address(&self, address: &str) -> Result<Server> {
+        let servers = self.servers.lock().await;
+        servers
+            .values()
+            .find(|server| server.address.as_deref() == Some(address))
+            .cloned()
+            .ok_or_else(|| create_error!(NotFound))
+    }
+
+    /// Fetch every server that asked to be in the public list
+    async fn fetch_discoverable_servers(&self) -> Result<Vec<Server>> {
+        let servers = self.servers.lock().await;
+        Ok(servers
+            .values()
+            .filter(|server| server.discoverable)
+            .cloned()
+            .collect())
+    }
+
     /// Update a server with new information
     async fn update_server(
         &self,

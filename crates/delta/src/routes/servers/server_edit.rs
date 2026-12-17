@@ -81,6 +81,13 @@ pub async fn edit(
         return Err(create_error!(NotPrivileged));
     }
 
+    // These have routes of their own
+    if data.remove.contains(&v0::FieldsServer::Address)
+        || data.remove.contains(&v0::FieldsServer::Listing)
+    {
+        return Err(create_error!(InvalidOperation));
+    }
+
     // Changing categories requires manage channel
     if data.categories.is_some() {
         permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;

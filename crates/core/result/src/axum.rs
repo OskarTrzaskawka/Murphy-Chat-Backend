@@ -70,6 +70,7 @@ impl IntoResponse for Error {
             ErrorType::NotElevated => StatusCode::FORBIDDEN,
             ErrorType::NotPrivileged => StatusCode::FORBIDDEN,
             ErrorType::PremiumRequired => StatusCode::FORBIDDEN,
+            ErrorType::AddressTaken => StatusCode::CONFLICT,
             ErrorType::CannotGiveMissingPermissions => StatusCode::FORBIDDEN,
             ErrorType::NotOwner => StatusCode::FORBIDDEN,
             ErrorType::IsElevated => StatusCode::FORBIDDEN,
