@@ -114,6 +114,9 @@ mod test {
         assert_eq!(ask(&harness, &stranger, &my_user).await, Status::Forbidden);
 
         let (server, channels) = harness.new_server(&my_user).await;
+        Member::create(&harness.db, &server, &my_user, Some(channels.clone()))
+            .await
+            .unwrap();
         Member::create(&harness.db, &server, &stranger_user, Some(channels))
             .await
             .unwrap();
