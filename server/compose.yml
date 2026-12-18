@@ -169,7 +169,7 @@ services:
     logging: *logging
 
   database:
-    image: mongo:8.0
+    image: mongo:9.0
     restart: unless-stopped
     # it would take half of the memory by default
     command:
