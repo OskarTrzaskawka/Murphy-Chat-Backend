@@ -74,6 +74,9 @@ services:
     <<: *backend
     mem_limit: 512m
     command: ["/app/murphy-delta"]
+    environment:
+      TRANSLATE_URL: ${TRANSLATE_URL:-}
+    networks: [default, translate]
 
   # Live updates
   events:
@@ -144,6 +147,25 @@ services:
     mem_limit: 128m
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
+    logging: *logging
+
+  # Translates messages, the text never leaves this server. Runs if .env has
+  # COMPOSE_PROFILES=translate and TRANSLATE_URL=http://translate:5000
+  translate:
+    profiles: [translate]
+    image: libretranslate/libretranslate:latest
+    restart: unless-stopped
+    environment:
+      LT_LOAD_ONLY: ${TRANSLATE_LANGUAGES:-en,pl,de,uk,es,fr}
+      LT_DISABLE_WEB_UI: "true"
+      LT_DISABLE_FILES_TRANSLATION: "true"
+      LT_THREADS: "2"
+    mem_limit: 2g
+    # the languages, so that they are only downloaded once
+    volumes:
+      - translate:/home/libretranslate/.local
+    networks: [translate]
+    security_opt: [no-new-privileges:true]
     logging: *logging
 
   database:
@@ -225,6 +247,8 @@ services:
 volumes:
   premium:
   web:
+  translate:
 
 networks:
   links:
+  translate:

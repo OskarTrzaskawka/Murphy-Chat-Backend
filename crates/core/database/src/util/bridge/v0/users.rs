@@ -1,5 +1,40 @@
 use super::*;
 
+impl From<crate::UserPrivacy> for UserPrivacy {
+    fn from(value: crate::UserPrivacy) -> Self {
+        UserPrivacy {
+            messages: match value.messages {
+                crate::MessagePrivacy::Friends => MessagePrivacy::Friends,
+                crate::MessagePrivacy::Mutual => MessagePrivacy::Mutual,
+                crate::MessagePrivacy::Everyone => MessagePrivacy::Everyone,
+            },
+            requests: match value.requests {
+                crate::RequestPrivacy::Everyone => RequestPrivacy::Everyone,
+                crate::RequestPrivacy::Mutual => RequestPrivacy::Mutual,
+                crate::RequestPrivacy::Nobody => RequestPrivacy::Nobody,
+            },
+        }
+    }
+}
+
+impl From<UserPrivacy> for crate::UserPrivacy {
+    fn from(value: UserPrivacy) -> Self {
+        crate::UserPrivacy {
+            messages: match value.messages {
+                MessagePrivacy::Friends => crate::MessagePrivacy::Friends,
+                MessagePrivacy::Mutual => crate::MessagePrivacy::Mutual,
+                MessagePrivacy::Everyone => crate::MessagePrivacy::Everyone,
+            },
+            requests: match value.requests {
+                RequestPrivacy::Everyone => crate::RequestPrivacy::Everyone,
+                RequestPrivacy::Mutual => crate::RequestPrivacy::Mutual,
+                RequestPrivacy::Nobody => crate::RequestPrivacy::Nobody,
+            },
+            replies: vec![],
+        }
+    }
+}
+
 impl From<crate::UserLook> for UserLook {
     fn from(value: crate::UserLook) -> Self {
         UserLook {
@@ -105,6 +140,7 @@ impl crate::User {
             awards,
             look,
             tag,
+            privacy: None,
             relationship,
             id: self.id,
         }
@@ -173,6 +209,7 @@ impl crate::User {
             awards,
             look,
             tag,
+            privacy: None,
             relationship,
             id: self.id,
         }
@@ -207,6 +244,7 @@ impl crate::User {
             awards,
             look,
             tag,
+            privacy: None,
             relationship: RelationshipStatus::None, // events client will populate this from cache
             id: self.id,
         }
@@ -248,6 +286,7 @@ impl crate::User {
             awards,
             look,
             tag,
+            privacy: Some(self.privacy.unwrap_or_default().into()),
             relationship: RelationshipStatus::User,
             id: self.id,
         }
@@ -284,6 +323,7 @@ impl From<User> for crate::User {
             stats: None,
             look: value.look.map(Into::into),
             tag: None,
+            privacy: None,
         }
     }
 }
@@ -310,6 +350,8 @@ impl From<crate::PartialUser> for PartialUser {
             awards: None,
             look: value.look.map(Into::into),
             tag: value.tag.map(Into::into),
+            // everybody gets to see these events
+            privacy: None,
             relationship: None,
             online: None,
             id: value.id,

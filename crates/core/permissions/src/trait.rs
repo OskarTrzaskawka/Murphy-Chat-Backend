@@ -22,6 +22,9 @@ pub trait PermissionQuery {
     /// Whether the currently selected user is the official system account
     async fn user_is_system(&mut self) -> bool;
 
+    /// Whether the currently selected user takes messages from us without being our friend
+    async fn user_accepts_our_messages(&mut self) -> bool;
+
     /// Do we have a mutual connection with the currently selected user?
     async fn have_mutual_connection(&mut self) -> bool;
 

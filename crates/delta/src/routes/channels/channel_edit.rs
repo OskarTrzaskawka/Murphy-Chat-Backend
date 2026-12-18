@@ -12,6 +12,24 @@ use validator::Validate;
 
 use crate::util::audit_log_reason::AuditLogReason;
 
+/// Whoever started a thread may rename and close it, and open it again
+/// unless somebody else closed it
+fn may_tend_thread(channel: &Channel, user: &User, data: &v0::DataEditChannel) -> bool {
+    let Some(thread) = channel.thread() else {
+        return false;
+    };
+
+    thread.author == user.id
+        && thread.closed_by.as_ref().is_none_or(|id| id == &user.id)
+        && data.description.is_none()
+        && data.icon.is_none()
+        && data.nsfw.is_none()
+        && data.owner.is_none()
+        && data.voice.is_none()
+        && data.slowmode.is_none()
+        && data.remove.is_empty()
+}
+
 /// # Edit Channel
 ///
 /// Edit a channel object by its id.
@@ -35,9 +53,23 @@ pub async fn edit(
 
     let mut channel = target.as_channel(db).await?;
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
-    calculate_channel_permissions(&mut query)
-        .await
-        .throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+    let permissions = calculate_channel_permissions(&mut query).await;
+    if may_tend_thread(&channel, &user, &data) {
+        permissions.throw_if_lacking_channel_permission(ChannelPermission::SendMessage)?;
+    } else {
+        permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+    }
+
+    if channel.thread().is_none()
+        && data
+            .name
+            .as_ref()
+            .is_some_and(|name| name.chars().count() > 32)
+    {
+        return Err(create_error!(FailedValidation {
+            error: "name: at most 32 characters".to_string()
+        }));
+    }
 
     if data.name.is_none()
         && data.description.is_none()
@@ -46,6 +78,7 @@ pub async fn edit(
         && data.owner.is_none()
         && data.voice.is_none()
         && data.slowmode.is_none()
+        && data.archived.is_none()
         && data.remove.is_empty()
     {
         return Ok(Json(channel.into()));
@@ -196,6 +229,7 @@ pub async fn edit(
             nsfw,
             voice,
             slowmode,
+            thread,
             ..
         } => {
             if data.remove.contains(&v0::FieldsChannel::Icon) {
@@ -250,6 +284,14 @@ pub async fn edit(
             if let Some(new_slowmode) = data.slowmode {
                 *slowmode = Some(new_slowmode);
                 partial.slowmode = Some(new_slowmode);
+            }
+
+            if let Some(closed) = data.archived {
+                let thread = thread
+                    .as_mut()
+                    .ok_or_else(|| create_error!(InvalidOperation))?;
+                thread.closed_by = closed.then(|| user.id.clone());
+                partial.thread = Some(thread.clone());
             }
         }
         _ => return Err(create_error!(InvalidOperation)),

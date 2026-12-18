@@ -168,7 +168,7 @@ impl AbstractServers for MongoDb {
             .map_err(|_| create_database_error!("update_many", "server_members"))?;
 
         self.col::<Document>("channels")
-            .update_one(
+            .update_many(
                 doc! {
                     "server": server_id
                 },
@@ -179,7 +179,7 @@ impl AbstractServers for MongoDb {
                 },
             )
             .await
-            .map_err(|_| create_database_error!("update_one", "channels"))?;
+            .map_err(|_| create_database_error!("update_many", "channels"))?;
 
         self.col::<Document>("servers")
             .update_one(
@@ -204,6 +204,7 @@ impl IntoDocumentPath for FieldsServer {
             FieldsServer::Banner => "banner",
             FieldsServer::Address => "address",
             FieldsServer::Tag => "tag",
+            FieldsServer::Welcome => "welcome",
             FieldsServer::Listing => "listing",
             FieldsServer::Categories => "categories",
             FieldsServer::Description => "description",
@@ -245,6 +246,19 @@ impl MongoDb {
             "channel": {
                 "$in": &channels
             }
+        })
+        .await?;
+
+        // Delete all events.
+        self.col::<Document>("server_events")
+            .delete_many(doc! { "server": server_id })
+            .await
+            .map_err(|_| create_database_error!("delete_many", "server_events"))?;
+
+        // Delete the files of all sounds.
+        self.delete_many_attachments(doc! {
+            "used_for.type": "ServerSound",
+            "used_for.id": server_id
         })
         .await?;
 

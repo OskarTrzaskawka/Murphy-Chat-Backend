@@ -136,6 +136,7 @@ impl TestHarness {
                 channel_type: v0::LegacyServerChannelType::Text,
                 name: "Test Channel".to_string(),
                 description: None,
+                forum: None,
                 nsfw: Some(false),
                 voice: None,
             },

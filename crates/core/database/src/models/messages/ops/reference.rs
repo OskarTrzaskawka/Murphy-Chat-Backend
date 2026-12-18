@@ -4,6 +4,7 @@ use crate::{
 };
 use futures::future::try_join_all;
 use indexmap::IndexSet;
+use murphy_models::v0::MessageContains;
 use murphy_result::Result;
 use std::collections::HashMap;
 use std::time::SystemTime;
@@ -45,6 +46,35 @@ impl AbstractMessages for ReferenceDb {
                     }
                 }
 
+                if let Some(channels) = &query.filter.channels {
+                    if !channels.contains(&message.channel) {
+                        return false;
+                    }
+                }
+
+                if let Some(has) = query.filter.has {
+                    let files = message.attachments.as_deref().unwrap_or_default();
+                    let found = match has {
+                        MessageContains::File => !files.is_empty(),
+                        MessageContains::Image => files
+                            .iter()
+                            .any(|file| matches!(file.metadata, crate::Metadata::Image { .. })),
+                        MessageContains::Video => files
+                            .iter()
+                            .any(|file| matches!(file.metadata, crate::Metadata::Video { .. })),
+                        MessageContains::Sound => files
+                            .iter()
+                            .any(|file| matches!(file.metadata, crate::Metadata::Audio)),
+                        MessageContains::Link => message
+                            .content
+                            .as_ref()
+                            .is_some_and(|text| text.contains("http")),
+                    };
+                    if !found {
+                        return false;
+                    }
+                }
+
                 if let Some(author) = &query.filter.author {
                     if &message.author != author {
                         return false;
@@ -62,7 +92,7 @@ impl AbstractMessages for ReferenceDb {
                 }
 
                 if let Some(pinned) = query.filter.pinned {
-                    if message.pinned.unwrap_or_default() == pinned {
+                    if message.pinned.unwrap_or_default() != pinned {
                         return false;
                     }
                 }

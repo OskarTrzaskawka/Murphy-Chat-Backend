@@ -107,6 +107,8 @@ pub enum ErrorType {
     Blocked,
     BlockedByOther,
     NotFriends,
+    /// They only take requests from some people, or from nobody
+    FriendRequestsClosed,
     TooManyPendingFriendRequests {
         max: usize,
     },
@@ -161,6 +163,12 @@ pub enum ErrorType {
         max: usize,
     },
     AlreadyInServer,
+    /// The rules of the server don't allow this message
+    BlockedByAutomod {
+        rule: String,
+    },
+    /// Too many people joined at once, nobody can for a while
+    JoiningPaused,
     CannotTimeoutYourself,
 
     // ? Bot related errors

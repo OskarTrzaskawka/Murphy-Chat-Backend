@@ -45,6 +45,35 @@ impl AbstractChannels for MongoDb {
             .await)
     }
 
+    /// Fetch all threads of a channel
+    async fn fetch_threads(&self, channel_id: &str) -> Result<Vec<Channel>> {
+        query!(self, find, COL, doc! { "thread.channel": channel_id })
+    }
+
+    /// How many threads a server has
+    async fn count_threads(&self, server_id: &str) -> Result<usize> {
+        self.col::<Document>(COL)
+            .count_documents(doc! {
+                "server": server_id,
+                "thread.channel": { "$exists": true }
+            })
+            .await
+            .map(|count| count as usize)
+            .map_err(|_| create_database_error!("count_documents", COL))
+    }
+
+    /// Add a channel to the list of a server
+    async fn add_channel_to_server(&self, server_id: &str, channel_id: &str) -> Result<()> {
+        self.col::<Document>("servers")
+            .update_one(
+                doc! { "_id": server_id },
+                doc! { "$addToSet": { "channels": channel_id } },
+            )
+            .await
+            .map(|_| ())
+            .map_err(|_| create_database_error!("update_one", "servers"))
+    }
+
     /// Fetch all direct messages for a user
     async fn find_direct_messages(&self, user_id: &str) -> Result<Vec<Channel>> {
         query!(

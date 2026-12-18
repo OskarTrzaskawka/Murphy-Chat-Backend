@@ -116,7 +116,41 @@ auto_derived!(
             /// The channel's slowmode delay in seconds
             #[serde(skip_serializing_if = "Option::is_none")]
             slowmode: Option<u64>,
+
+            /// Whether this channel only holds threads, its posts
+            #[cfg_attr(
+                feature = "serde",
+                serde(skip_serializing_if = "crate::if_false", default)
+            )]
+            forum: bool,
+            /// Where this belongs to if it is a thread
+            #[serde(skip_serializing_if = "Option::is_none")]
+            thread: Option<Thread>,
         },
+    }
+
+    /// What makes a channel a thread
+    pub struct Thread {
+        /// Channel that it is in
+        pub channel: String,
+        /// Message that it is about
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+        pub message: Option<String>,
+        /// Who started it
+        pub author: String,
+        /// Who closed it, only people who manage channels can write then
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+        pub closed_by: Option<String>,
+    }
+
+    /// Start a thread
+    #[cfg_attr(feature = "validator", derive(validator::Validate))]
+    pub struct DataCreateThread {
+        /// Title
+        #[cfg_attr(feature = "validator", validate(length(min = 1, max = 100)))]
+        pub name: String,
+        /// Message that it is about
+        pub message: Option<String>,
     }
 
     /// Voice information for a channel
@@ -156,6 +190,8 @@ auto_derived!(
         pub voice: Option<VoiceInformation>,
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub slowmode: Option<u64>,
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub thread: Option<Thread>,
     }
 
     /// Optional fields on channel object
@@ -170,8 +206,8 @@ auto_derived!(
     /// New webhook information
     #[cfg_attr(feature = "validator", derive(validator::Validate))]
     pub struct DataEditChannel {
-        /// Channel name
-        #[cfg_attr(feature = "validator", validate(length(min = 1, max = 32)))]
+        /// Channel name, only threads can have more than 32 characters
+        #[cfg_attr(feature = "validator", validate(length(min = 1, max = 100)))]
         pub name: Option<String>,
 
         /// Channel description
@@ -190,7 +226,7 @@ auto_derived!(
         /// Whether this channel is age-restricted
         pub nsfw: Option<bool>,
 
-        /// Whether this channel is archived
+        /// Whether this thread is closed
         pub archived: Option<bool>,
 
         /// Voice Information for voice channels
@@ -255,6 +291,10 @@ auto_derived!(
         /// Whether this channel is age restricted
         #[serde(skip_serializing_if = "Option::is_none")]
         pub nsfw: Option<bool>,
+
+        /// Whether this channel only holds threads, its posts
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub forum: Option<bool>,
 
         /// Voice Information for when this channel is also a voice channel
         #[serde(skip_serializing_if = "Option::is_none")]

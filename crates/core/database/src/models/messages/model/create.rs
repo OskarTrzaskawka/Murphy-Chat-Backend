@@ -69,6 +69,11 @@ impl Message {
             }
         }
 
+        // posts belong into threads
+        if channel.is_forum() {
+            return Err(create_error!(InvalidOperation));
+        }
+
         let server_id = match channel {
             Channel::TextChannel { ref server, .. } => Some(server.clone()),
             _ => None,

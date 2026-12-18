@@ -2,7 +2,7 @@ use bson::{to_bson, Document};
 use futures::try_join;
 use futures::StreamExt;
 use mongodb::options::FindOptions;
-use murphy_models::v0::{Embed, MessageSort};
+use murphy_models::v0::{Embed, MessageContains, MessageSort};
 use murphy_result::Result;
 use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
@@ -57,6 +57,11 @@ fn written(embeds: &mut Option<Vec<Embed>>) -> impl Iterator<Item = &mut String>
         .flatten()
 }
 
+/// Whether there is a link in some text
+fn has_link(text: &str) -> bool {
+    text.contains("https://") || text.contains("http://")
+}
+
 /// Words and "exact phrases" somebody searches for
 fn search_terms(query: &str) -> Vec<String> {
     query
@@ -104,6 +109,28 @@ impl AbstractMessages for MongoDb {
         if let Some(channel) = query.filter.channel {
             filter.insert("channel", channel);
         }
+
+        if let Some(channels) = query.filter.channels {
+            filter.insert("channel", doc! { "$in": channels });
+        }
+
+        match query.filter.has {
+            Some(MessageContains::File) => {
+                filter.insert("attachments.0", doc! { "$exists": true });
+            }
+            Some(MessageContains::Image) => {
+                filter.insert("attachments.metadata.type", "Image");
+            }
+            Some(MessageContains::Video) => {
+                filter.insert("attachments.metadata.type", "Video");
+            }
+            Some(MessageContains::Sound) => {
+                filter.insert("attachments.metadata.type", "Audio");
+            }
+            Some(MessageContains::Link) | None => {}
+        }
+        // what is in the text only shows once it was decrypted
+        let only_links = query.filter.has == Some(MessageContains::Link);
 
         if let Some(author) = query.filter.author {
             filter.insert("author", author);
@@ -207,7 +234,7 @@ impl AbstractMessages for MongoDb {
                     MessageSort::Latest | MessageSort::Relevance => doc! { "_id": -1_i32 },
                 };
 
-                if terms.is_empty() {
+                if terms.is_empty() && !only_links {
                     return self
                         .find_with_options::<_, Message>(
                             COL,
@@ -243,7 +270,9 @@ impl AbstractMessages for MongoDb {
                         .unwrap_or_default()
                         .to_lowercase();
 
-                    if terms.iter().all(|term| text.contains(term)) {
+                    if terms.iter().all(|term| text.contains(term))
+                        && (!only_links || has_link(&text))
+                    {
                         found.push(message);
                         if found.len() as i64 >= limit {
                             break;

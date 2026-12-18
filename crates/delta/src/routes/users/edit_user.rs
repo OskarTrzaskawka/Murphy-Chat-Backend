@@ -1,5 +1,5 @@
 use murphy_database::FieldsUser;
-use murphy_database::{util::reference::Reference, Database, File, PartialUser, User, UserLook};
+use murphy_database::{util::reference::Reference, Database, File, PartialUser, User, UserLook, UserPrivacy};
 use murphy_models::v0;
 use murphy_result::{create_error, Result};
 use rocket::serde::json::Json;
@@ -75,6 +75,7 @@ pub async fn edit(
         && data.status.is_none()
         && data.profile.is_none()
         && data.look.is_none()
+        && data.privacy.is_none()
         && data.avatar.is_none()
         && data.badges.is_none()
         && data.flags.is_none()
@@ -109,6 +110,14 @@ pub async fn edit(
         badges: data.badges,
         flags: data.flags,
         look: data.look.map(Into::into),
+        privacy: data.privacy.map(|privacy| UserPrivacy {
+            replies: user
+                .privacy
+                .as_ref()
+                .map(|privacy| privacy.replies.clone())
+                .unwrap_or_default(),
+            ..privacy.into()
+        }),
         ..Default::default()
     };
 

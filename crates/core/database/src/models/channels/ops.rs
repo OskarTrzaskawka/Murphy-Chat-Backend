@@ -18,6 +18,15 @@ pub trait AbstractChannels: Sync + Send {
     /// Fetch all channels from the database
     async fn fetch_channels<'a>(&self, ids: &'a [String]) -> Result<Vec<Channel>>;
 
+    /// Fetch all threads of a channel
+    async fn fetch_threads(&self, channel_id: &str) -> Result<Vec<Channel>>;
+
+    /// How many threads a server has
+    async fn count_threads(&self, server_id: &str) -> Result<usize>;
+
+    /// Add a channel to the list of a server
+    async fn add_channel_to_server(&self, server_id: &str, channel_id: &str) -> Result<()>;
+
     /// Fetch all direct messages for a user
     async fn find_direct_messages(&self, user_id: &str) -> Result<Vec<Channel>>;
 

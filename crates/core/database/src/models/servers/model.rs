@@ -85,6 +85,18 @@ auto_derived_partial!(
         /// Tag that members can wear, it shows for as long as there is Premium
         #[serde(skip_serializing_if = "Option::is_none")]
         pub tag: Option<v0::ServerTag>,
+
+        /// What new members see first, and roles that they can choose
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub welcome: Option<v0::ServerWelcome>,
+
+        /// What is kept out automatically, members must not get to see it
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub automod: Option<v0::ServerAutomod>,
+
+        /// Short sounds that members can play in calls
+        #[serde(skip_serializing_if = "Vec::is_empty", default)]
+        pub sounds: Vec<v0::ServerSound>,
     },
     "PartialServer"
 );
@@ -175,6 +187,7 @@ auto_derived!(
         Address,
         Listing,
         Tag,
+        Welcome,
     }
 
     /// Optional fields on server object
@@ -287,6 +300,9 @@ impl Server {
             address: None,
             listing: None,
             tag: None,
+            welcome: None,
+            automod: None,
+            sounds: vec![],
         };
 
         let channels: Vec<Channel> = if create_default_channels {
@@ -361,6 +377,7 @@ impl Server {
             FieldsServer::Address => self.address = None,
             FieldsServer::Listing => self.listing = None,
             FieldsServer::Tag => self.tag = None,
+            FieldsServer::Welcome => self.welcome = None,
         }
     }
 
@@ -384,6 +401,7 @@ impl Server {
                 analytics,
                 discoverable,
                 (FieldsServer::Tag) tag,
+                (FieldsServer::Welcome) welcome,
             )
         );
 

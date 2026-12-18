@@ -63,6 +63,9 @@ impl IntoResponse for Error {
             ErrorType::IsNotBot => StatusCode::BAD_REQUEST,
             ErrorType::BotIsPrivate => StatusCode::FORBIDDEN,
             ErrorType::BotNotVerified => StatusCode::FORBIDDEN,
+            ErrorType::BlockedByAutomod { .. } => StatusCode::FORBIDDEN,
+            ErrorType::JoiningPaused => StatusCode::FORBIDDEN,
+            ErrorType::FriendRequestsClosed => StatusCode::FORBIDDEN,
 
             ErrorType::CannotReportYourself => StatusCode::BAD_REQUEST,
 

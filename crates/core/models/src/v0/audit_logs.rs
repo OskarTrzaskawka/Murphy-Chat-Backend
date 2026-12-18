@@ -1,4 +1,4 @@
-use crate::v0::{Member, PartialChannel, PartialEmoji, PartialMember, PartialRole, PartialServer, User};
+use crate::v0::{AutomodRule, Member, PartialChannel, PartialEmoji, PartialMember, PartialRole, PartialServer, User};
 use murphy_permissions::Override;
 
 auto_derived!(
@@ -43,6 +43,15 @@ auto_derived!(
             before: Option<String>,
             #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
             after: Option<String>,
+        },
+        /// Something was kept out automatically
+        Automod {
+            rule: AutomodRule,
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+            channel: Option<String>,
+            /// What they tried to write
+            #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none", default))]
+            content: Option<String>,
         },
         MessageBulkDelete {
             channel: String,

@@ -71,7 +71,12 @@ pub async fn delete(
             };
         }
         Channel::TextChannel { name, server, .. } => {
-            permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+            let is_own_thread = channel
+                .thread()
+                .is_some_and(|thread| thread.author == user.id);
+            if !is_own_thread {
+                permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+            }
             channel.delete(db).await?;
 
             AuditLogEntryAction::ChannelDelete {

@@ -333,6 +333,16 @@ auto_derived!(
         pub include_users: Option<bool>,
     }
 
+    /// What a message has to contain
+    #[derive(Copy)]
+    pub enum MessageContains {
+        File,
+        Image,
+        Video,
+        Sound,
+        Link,
+    }
+
     /// Options for searching for messages
     #[cfg_attr(feature = "validator", derive(Validate))]
     pub struct DataMessageSearch {
@@ -341,8 +351,13 @@ auto_derived!(
         /// See [MongoDB documentation](https://docs.mongodb.com/manual/text-search/#-text-operator) for more information.
         #[cfg_attr(feature = "validator", validate(length(min = 1, max = 64)))]
         pub query: Option<String>,
-        /// Whether to only search for pinned messages, cannot be sent with `query`.
+        /// Whether to only search for pinned messages
         pub pinned: Option<bool>,
+        /// Id of the person who wrote them
+        #[cfg_attr(feature = "validator", validate(length(min = 26, max = 26)))]
+        pub author: Option<String>,
+        /// What they have to contain
+        pub has: Option<MessageContains>,
 
         /// Maximum number of messages to fetch
         #[cfg_attr(feature = "validator", validate(range(min = 1, max = 100)))]
@@ -371,6 +386,11 @@ auto_derived!(
         /// Embeds to include in the message
         #[cfg_attr(feature = "validator", validate(length(min = 0, max = 10)))]
         pub embeds: Option<Vec<SendableEmbed>>,
+        /// Ids of all attachments that the message should have from now on
+        ///
+        /// Those that it has already stay if they are in here, all others are removed.
+        #[cfg_attr(feature = "validator", validate(length(min = 0, max = 128)))]
+        pub attachments: Option<Vec<String>>,
     }
 
     /// Options for bulk deleting messages

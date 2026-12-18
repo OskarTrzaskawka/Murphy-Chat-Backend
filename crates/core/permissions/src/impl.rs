@@ -36,13 +36,13 @@ pub async fn calculate_user_permissions<P: PermissionQuery>(query: &mut P) -> Pe
         permissions += UserPermission::SendMessage as u64;
     };
 
+    if query.user_accepts_our_messages().await {
+        permissions |= UserPermission::Access as u64
+            + UserPermission::ViewProfile as u64
+            + UserPermission::SendMessage as u64;
+    }
+
     permissions.into()
-
-    // TODO: add boolean switch for permission for users to globally message a user
-    // maybe an enum?
-    // PrivacyLevel { Private, Friends, Mutual, Public, Global }
-
-    // TODO: add boolean switch for permission for users to mutually DM a user
 }
 
 /// Calculate permissions against a server

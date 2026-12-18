@@ -443,6 +443,36 @@ pub async fn create_database(db: &MongoDb) {
     .unwrap();
 
     db.run_command(doc! {
+        "createIndexes": "server_events",
+        "indexes": [
+            { "key": { "server": 1_i32 }, "name": "server" },
+            { "key": { "starts_at": 1_i32 }, "name": "starts_at" }
+        ]
+    })
+    .await
+    .expect("Failed to create server_events index");
+
+    db.run_command(doc! {
+        "createIndexes": "scheduled_messages",
+        "indexes": [
+            { "key": { "user": 1_i32 }, "name": "user" },
+            { "key": { "at": 1_i32 }, "name": "at" }
+        ]
+    })
+    .await
+    .expect("Failed to create scheduled_messages index");
+
+    db.run_command(doc! {
+        "createIndexes": "channels",
+        "indexes": [
+            { "key": { "thread.channel": 1_i32 }, "name": "thread", "partialFilterExpression": { "thread.channel": { "$type": "string" } } },
+            { "key": { "server": 1_i32, "thread.channel": 1_i32 }, "name": "server_threads", "partialFilterExpression": { "thread.channel": { "$type": "string" } } }
+        ]
+    })
+    .await
+    .expect("Failed to create channels index");
+
+    db.run_command(doc! {
         "createIndexes": "discover_requests",
         "indexes": [
             {

@@ -19,6 +19,7 @@ use crate::IntoDocumentPath;
 mod create;
 mod edit;
 mod groups;
+mod threads;
 
 auto_derived!(
     #[serde(tag = "channel_type")]
@@ -119,6 +120,13 @@ auto_derived!(
             /// The channel's slowmode delay in seconds
             #[serde(skip_serializing_if = "Option::is_none")]
             slowmode: Option<u64>,
+
+            /// Whether this channel only holds threads, its posts
+            #[serde(skip_serializing_if = "crate::if_false", default)]
+            forum: bool,
+            /// Where this belongs to if it is a thread
+            #[serde(skip_serializing_if = "Option::is_none")]
+            thread: Option<v0::Thread>,
         },
     }
 
@@ -157,6 +165,8 @@ auto_derived!(
         pub voice: Option<VoiceInformation>,
         #[serde(skip_serializing_if = "Option::is_none")]
         pub slowmode: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub thread: Option<v0::Thread>,
     }
 
     /// Optional fields on channel object
@@ -216,6 +226,19 @@ impl Channel {
         }
     }
 
+    /// Where this belongs to if it is a thread
+    pub fn thread(&self) -> Option<&v0::Thread> {
+        match self {
+            Channel::TextChannel { thread, .. } => thread.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Whether this channel only holds threads
+    pub fn is_forum(&self) -> bool {
+        matches!(self, Channel::TextChannel { forum: true, .. })
+    }
+
     /// Gets this channel's voice information
     pub fn voice(&self) -> Option<Cow<VoiceInformation>> {
         match self {
@@ -244,6 +267,14 @@ impl Channel {
 
     /// Delete a channel
     pub async fn delete(&self, db: &Database) -> Result<()> {
+        if self.server().is_some() && self.thread().is_none() {
+            for thread in db.fetch_threads(self.id()).await? {
+                let id = thread.id().to_string();
+                EventV1::ChannelDelete { id: id.clone() }.p(id).await;
+                db.delete_channel(&thread).await?;
+            }
+        }
+
         let id = self.id().to_string();
         EventV1::ChannelDelete { id: id.clone() }.p(id).await;
         // TODO: missing functionality:

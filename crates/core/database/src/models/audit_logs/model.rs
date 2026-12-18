@@ -61,6 +61,15 @@ auto_derived!(
             #[serde(skip_serializing_if = "Option::is_none", default)]
             after: Option<String>,
         },
+        /// Something was kept out automatically
+        Automod {
+            rule: v0::AutomodRule,
+            #[serde(skip_serializing_if = "Option::is_none", default)]
+            channel: Option<String>,
+            /// What they tried to write
+            #[serde(skip_serializing_if = "Option::is_none", default)]
+            content: Option<String>,
+        },
         MessageBulkDelete {
             channel: String,
             count: usize,
@@ -268,6 +277,11 @@ impl AuditLogEntry {
                     .map(|message| &mut message.content)
                     .collect(),
             )),
+            AuditLogEntryAction::Automod {
+                channel: Some(channel),
+                content,
+                ..
+            } => Some((channel, vec![content])),
             _ => None,
         }
     }
@@ -338,6 +352,7 @@ impl AuditLogEntry {
                 AuditLogEntryAction::MessageEdit { author, .. } => {
                     user_ids.insert(author.clone());
                 }
+                AuditLogEntryAction::Automod { .. } => {}
                 AuditLogEntryAction::BanCreate { user } => {
                     user_ids.insert(user.clone());
                 }

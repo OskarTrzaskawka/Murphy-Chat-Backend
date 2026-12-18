@@ -159,6 +159,8 @@ impl crate::Server {
             address: self.address,
             listing: self.listing,
             tag: self.tag,
+            welcome: self.welcome,
+            sounds: self.sounds,
             approximate_member_count,
         }
     }
@@ -192,6 +194,9 @@ impl From<Server> for crate::Server {
             address: value.address,
             listing: value.listing,
             tag: value.tag,
+            welcome: value.welcome,
+            sounds: value.sounds,
+            automod: None,
         }
     }
 }
@@ -222,6 +227,9 @@ impl From<crate::PartialServer> for PartialServer {
             address: value.address,
             listing: value.listing,
             tag: value.tag,
+            // `automod` stays here, everybody gets this
+            welcome: value.welcome,
+            sounds: value.sounds,
             approximate_member_count: None,
         }
     }
@@ -253,6 +261,9 @@ impl From<PartialServer> for crate::PartialServer {
             address: value.address,
             listing: value.listing,
             tag: value.tag,
+            welcome: value.welcome,
+            sounds: value.sounds,
+            automod: None,
         }
     }
 }
@@ -264,6 +275,7 @@ impl From<crate::FieldsServer> for FieldsServer {
             crate::FieldsServer::Address => FieldsServer::Address,
             crate::FieldsServer::Listing => FieldsServer::Listing,
             crate::FieldsServer::Tag => FieldsServer::Tag,
+            crate::FieldsServer::Welcome => FieldsServer::Welcome,
             crate::FieldsServer::Categories => FieldsServer::Categories,
             crate::FieldsServer::Description => FieldsServer::Description,
             crate::FieldsServer::Icon => FieldsServer::Icon,
@@ -279,6 +291,7 @@ impl From<FieldsServer> for crate::FieldsServer {
             FieldsServer::Address => crate::FieldsServer::Address,
             FieldsServer::Listing => crate::FieldsServer::Listing,
             FieldsServer::Tag => crate::FieldsServer::Tag,
+            FieldsServer::Welcome => crate::FieldsServer::Welcome,
             FieldsServer::Categories => crate::FieldsServer::Categories,
             FieldsServer::Description => crate::FieldsServer::Description,
             FieldsServer::Icon => crate::FieldsServer::Icon,
@@ -435,6 +448,15 @@ impl From<crate::AuditLogEntryAction> for AuditLogEntryAction {
                 channel,
                 before,
                 after,
+            },
+            crate::AuditLogEntryAction::Automod {
+                rule,
+                channel,
+                content,
+            } => AuditLogEntryAction::Automod {
+                rule,
+                channel,
+                content,
             },
             crate::AuditLogEntryAction::BanCreate { user } => {
                 AuditLogEntryAction::BanCreate { user }

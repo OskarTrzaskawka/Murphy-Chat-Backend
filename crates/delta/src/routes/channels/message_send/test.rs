@@ -38,6 +38,7 @@ async fn message_mention_constraints() {
             channel_type: v0::LegacyServerChannelType::Text,
             name: "Hidden Channel".to_string(),
             description: None,
+            forum: None,
             nsfw: Some(false),
             voice: None,
         },
@@ -60,6 +61,7 @@ async fn message_mention_constraints() {
     );
 
     let partial = PartialChannel {
+        thread: None,
         name: None,
         owner: None,
         description: None,

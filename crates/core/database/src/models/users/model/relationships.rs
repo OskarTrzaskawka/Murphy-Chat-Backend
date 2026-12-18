@@ -127,6 +127,10 @@ impl User {
                 .await
             }
             RelationshipStatus::None => {
+                if !target.accepts_requests_from(db, self).await? {
+                    return Err(create_error!(FriendRequestsClosed));
+                }
+
                 // Get this user's current count of outgoing friend requests
                 let count = self
                     .relations
@@ -162,6 +166,8 @@ impl User {
 
     /// Remove another user as a friend
     pub async fn remove_friend(&mut self, db: &Database, target: &mut User) -> Result<()> {
+        self.forget_reply(db, &target.id).await?;
+
         match self.relationship_with(&target.id) {
             RelationshipStatus::Friend
             | RelationshipStatus::Outgoing
@@ -183,6 +189,8 @@ impl User {
         if target.id == SYSTEM_USER_ID {
             return Err(create_error!(InvalidOperation));
         }
+
+        self.forget_reply(db, &target.id).await?;
 
         match self.relationship_with(&target.id) {
             RelationshipStatus::User | RelationshipStatus::Blocked => Err(create_error!(NoEffect)),

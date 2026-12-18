@@ -6,7 +6,7 @@ use murphy_permissions::{
 };
 use murphy_models::v0::SYSTEM_USER_ID;
 use murphy_result::{create_error, Result};
-use crate::{Channel, Database, Member, Server, User};
+use crate::{Channel, Database, Member, MessagePrivacy, Server, User};
 
 /// Permissions calculator
 #[derive(Clone)]
@@ -98,6 +98,35 @@ impl PermissionQuery for DatabasePermissionQuery<'_> {
         self.user
             .as_ref()
             .is_some_and(|user| user.id == SYSTEM_USER_ID)
+    }
+
+    /// Whether the currently selected user takes messages from us without being our friend
+    async fn user_accepts_our_messages(&mut self) -> bool {
+        // bots could write to everybody at once, they need a mutual connection
+        if self.perspective.bot.is_some() {
+            return false;
+        }
+
+        let Some(user) = &self.user else {
+            return false;
+        };
+        let Some(privacy) = &user.privacy else {
+            return false;
+        };
+
+        if privacy.replies.contains(&self.perspective.id) {
+            return true;
+        }
+
+        match privacy.messages {
+            MessagePrivacy::Friends => false,
+            MessagePrivacy::Mutual => self
+                .perspective
+                .shares_server_with(self.database, &user.id)
+                .await
+                .unwrap_or_default(),
+            MessagePrivacy::Everyone => true,
+        }
     }
 
     /// Do we have a mutual connection with the currently selected user?

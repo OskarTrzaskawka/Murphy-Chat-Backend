@@ -19,6 +19,7 @@ use serde_json::json;
 use ulid::Ulid;
 
 mod look;
+mod privacy;
 mod names;
 mod premium;
 mod relationships;
@@ -122,6 +123,9 @@ auto_derived_partial!(
         /// Tag of a server that they wear
         #[serde(skip_serializing_if = "Option::is_none", default)]
         pub tag: Option<UserTag>,
+        /// Who may get in touch with them
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        pub privacy: Option<UserPrivacy>,
     },
     "PartialUser"
 );
@@ -176,6 +180,35 @@ auto_derived!(
         /// Whose invite this user joined their first server with
         #[serde(skip_serializing_if = "Option::is_none")]
         pub invited_by: Option<String>,
+    }
+
+    /// Who may send private messages to somebody without being their friend
+    #[derive(Default)]
+    pub enum MessagePrivacy {
+        #[default]
+        Friends,
+        Mutual,
+        Everyone,
+    }
+
+    /// Who may ask somebody to be their friend
+    #[derive(Default)]
+    pub enum RequestPrivacy {
+        #[default]
+        Everyone,
+        Mutual,
+        Nobody,
+    }
+
+    /// Who may get in touch with a user
+    #[derive(Default)]
+    #[serde(default)]
+    pub struct UserPrivacy {
+        pub messages: MessagePrivacy,
+        pub requests: RequestPrivacy,
+        /// People they wrote to first, who may answer them in any case
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub replies: Vec<String>,
     }
 
     /// Colours and effects of a user
@@ -355,6 +388,7 @@ impl Default for User {
             stats: Default::default(),
             look: Default::default(),
             tag: Default::default(),
+            privacy: Default::default(),
         }
     }
 }

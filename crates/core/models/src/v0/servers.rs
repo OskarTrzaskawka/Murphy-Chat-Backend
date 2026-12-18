@@ -1,4 +1,4 @@
-use super::{Channel, File, RE_COLOUR};
+use super::{Channel, File, RE_COLOUR, ServerSound};
 
 use iso8601_timestamp::Timestamp;
 use murphy_permissions::{Override, OverrideField};
@@ -96,6 +96,14 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub tag: Option<ServerTag>,
 
+        /// What new members see first, and roles that they can choose
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub welcome: Option<ServerWelcome>,
+
+        /// Short sounds that members can play in calls
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Vec::is_empty", default))]
+        pub sounds: Vec<ServerSound>,
+
         /// Approximate amount of members in the server
         pub approximate_member_count: usize,
     },
@@ -147,6 +155,88 @@ auto_derived!(
         Address,
         Listing,
         Tag,
+        Welcome,
+    }
+
+    /// What new members see first
+    #[derive(Default)]
+    #[cfg_attr(feature = "validator", derive(Validate))]
+    pub struct ServerWelcome {
+        /// Greeting
+        #[cfg_attr(feature = "validator", validate(length(max = 500)))]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub text: String,
+        /// Channels that are worth a look
+        #[cfg_attr(feature = "validator", validate(length(max = 8)))]
+        #[cfg_attr(feature = "validator", validate)]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub channels: Vec<WelcomeItem>,
+        /// Roles that members give themselves
+        #[cfg_attr(feature = "validator", validate(length(max = 50)))]
+        #[cfg_attr(feature = "validator", validate)]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub roles: Vec<WelcomeItem>,
+    }
+
+    /// Channel or role on the welcome screen
+    #[cfg_attr(feature = "validator", derive(Validate))]
+    pub struct WelcomeItem {
+        /// Id of the channel or role
+        pub id: String,
+        /// Emoji next to it, the character or the id of a custom one
+        #[cfg_attr(feature = "validator", validate(length(max = 64)))]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub emoji: String,
+        /// What it is for
+        #[cfg_attr(feature = "validator", validate(length(max = 100)))]
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub text: String,
+    }
+
+    /// What is kept out of a server automatically
+    ///
+    /// Only people who manage the server can see it, or others would know how
+    /// to get around it.
+    #[derive(Default)]
+    #[cfg_attr(feature = "validator", derive(Validate))]
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub struct ServerAutomod {
+        /// Many messages within seconds, or the same one again and again
+        pub spam: bool,
+        /// Links to other servers, here and on Discord
+        pub invites: bool,
+        /// All links apart from `allowed_links`
+        pub links: bool,
+        /// Websites that may be linked to, such as `youtube.com`
+        #[cfg_attr(feature = "validator", validate(length(max = 100)))]
+        pub allowed_links: Vec<String>,
+        /// Words that nobody may write, `*` at an end stands for anything
+        #[cfg_attr(feature = "validator", validate(length(max = 500)))]
+        pub words: Vec<String>,
+        /// How many people and roles one message may mention, 0 for any number
+        pub mentions: u32,
+        /// Nobody can join for a while after many people joined at once
+        pub raid: bool,
+        /// For how many minutes to time somebody out, 0 to only refuse the message
+        #[cfg_attr(feature = "validator", validate(range(max = 40320)))]
+        pub timeout: u32,
+        /// Roles that all of this doesn't apply to
+        #[cfg_attr(feature = "validator", validate(length(max = 50)))]
+        pub exempt_roles: Vec<String>,
+        /// Channels where all of this doesn't apply
+        #[cfg_attr(feature = "validator", validate(length(max = 100)))]
+        pub exempt_channels: Vec<String>,
+    }
+
+    /// Why something was kept out of a server
+    #[derive(Copy)]
+    pub enum AutomodRule {
+        Spam,
+        Invites,
+        Links,
+        Words,
+        Mentions,
+        Raid,
     }
 
     /// Short tag of a server

@@ -15,6 +15,7 @@ mod find_mutual;
 mod get_default_avatar;
 mod open_dm;
 mod remove_friend;
+mod scheduled;
 mod send_friend_request;
 mod unblock_user;
 mod wear_tag;
@@ -28,6 +29,8 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         fetch_user_flags::fetch_user_flags,
         edit_user::edit,
         wear_tag::wear_tag,
+        scheduled::fetch_scheduled,
+        scheduled::delete_scheduled,
         change_username::change_username,
         get_default_avatar::default_avatar,
         fetch_profile::profile,

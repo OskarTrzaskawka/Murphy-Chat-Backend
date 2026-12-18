@@ -16,6 +16,8 @@ use rocket::State;
 use rocket::serde::json::Json;
 use validator::Validate;
 
+use crate::util::automod;
+
 /// # Send Message
 ///
 /// Sends a message to the given channel.
@@ -29,7 +31,21 @@ pub async fn message_send(
     data: Json<v0::DataMessageSend>,
     idempotency: IdempotencyKey,
 ) -> Result<Json<v0::Message>> {
-    let data = data.into_inner();
+    let channel = target.as_channel(db).await?;
+    send(db, amqp, user, channel, data.into_inner(), idempotency)
+        .await
+        .map(Json)
+}
+
+/// Check that somebody may send a message and send it
+pub async fn send(
+    db: &Database,
+    amqp: &AMQP,
+    user: User,
+    channel: Channel,
+    data: v0::DataMessageSend,
+    idempotency: IdempotencyKey,
+) -> Result<v0::Message> {
     data.validate().map_err(|error| {
         create_error!(FailedValidation {
             error: error.to_string()
@@ -37,10 +53,17 @@ pub async fn message_send(
     })?;
 
     // Ensure we have permissions to send a message
-    let channel = target.as_channel(db).await?;
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
     let permissions = calculate_channel_permissions(&mut query).await;
     permissions.throw_if_lacking_channel_permission(ChannelPermission::SendMessage)?;
+
+    // Only staff can write in a closed thread
+    if channel
+        .thread()
+        .is_some_and(|thread| thread.closed_by.is_some())
+    {
+        permissions.throw_if_lacking_channel_permission(ChannelPermission::ManageChannel)?;
+    }
 
     // Verify permissions for masquerade
     if let Some(masq) = &data.masquerade {
@@ -70,6 +93,24 @@ pub async fn message_send(
     // Check permissions for files
     if data.attachments.as_ref().is_some_and(|v| !v.is_empty()) {
         permissions.throw_if_lacking_channel_permission(ChannelPermission::UploadFiles)?;
+    }
+
+    // Make sure we have server member (edge case if server owner)
+    query.are_we_a_member().await;
+
+    if let Some(server) = query.server_ref() {
+        automod::check_message(
+            db,
+            server,
+            channel.id(),
+            &user,
+            query.member_ref().as_deref(),
+            &permissions,
+            data.content.as_deref(),
+            data.embeds.as_deref().unwrap_or_default(),
+            true,
+        )
+        .await?;
     }
 
     if !permissions.has_channel_permission(ChannelPermission::BypassSlowmode) {
@@ -170,9 +211,6 @@ pub async fn message_send(
     // Create the message
     let author: v0::User = user.clone().into(db, Some(&user)).await;
 
-    // Make sure we have server member (edge case if server owner)
-    query.are_we_a_member().await;
-
     // Create model user / members
     let model_user = user
         .clone()
@@ -217,7 +255,7 @@ pub async fn message_send(
             .ok();
     }
 
-    Ok(Json(message.into_model(Some(model_user), model_member)))
+    Ok(message.into_model(Some(model_user), model_member))
 }
 
 #[cfg(test)]

@@ -24,6 +24,8 @@ mod team;
 mod users;
 mod webhooks;
 
+pub use channels::send_message;
+
 pub fn mount(config: Settings, mut rocket: Rocket<Build>) -> Rocket<Build> {
     let settings = OpenApiSettings::default();
 

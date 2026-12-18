@@ -324,6 +324,14 @@ pub enum EventV1 {
         user: String,
     },
 
+    /// User played a sound in a call
+    SoundPlayed {
+        /// Channel of the call
+        id: String,
+        user: String,
+        sound: murphy_models::v0::ServerSound,
+    },
+
     /// User acknowledged message in channel
     ChannelAck {
         id: String,

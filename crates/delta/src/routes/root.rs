@@ -47,6 +47,8 @@ pub struct MurphyFeatures {
     pub captcha: CaptchaFeature,
     /// Whether email verification is enabled
     pub email: bool,
+    /// Whether messages can be translated
+    pub translate: bool,
     /// Whether this server is invite only
     pub invite_only: bool,
     /// File server service configuration
@@ -221,6 +223,7 @@ pub async fn root() -> Result<Json<MurphyConfig>> {
                 key: config.api.security.captcha.turnstile_sitekey.clone(),
             },
             email: !config.api.smtp.host.is_empty(),
+            translate: crate::util::translate::is_available(),
             invite_only: config.api.registration.invite_only,
             autumn: Feature {
                 enabled: !config.hosts.autumn.is_empty(),

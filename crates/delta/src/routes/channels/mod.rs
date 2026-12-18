@@ -18,18 +18,24 @@ mod message_fetch;
 mod message_pin;
 mod message_query;
 mod message_react;
+mod message_schedule;
 mod message_search;
 mod message_send;
+mod message_translate;
 mod message_unpin;
 mod message_unreact;
 mod notifications_get;
 mod notifications_set;
 mod permissions_set;
 mod permissions_set_default;
+mod sound_play;
+mod thread_create;
 mod voice_join;
 mod voice_stop_ring;
 mod webhook_create;
 mod webhook_fetch_all;
+
+pub use message_send::send as send_message;
 
 pub fn routes() -> (Vec<Route>, OpenApi) {
     openapi_get_routes_spec![
@@ -42,6 +48,8 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         message_send::message_send,
         message_query::query,
         message_search::search,
+        message_schedule::schedule,
+        message_translate::translate_message,
         message_pin::message_pin,
         message_fetch::fetch,
         message_edit::edit,
@@ -51,7 +59,9 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         group_create::create_group,
         group_add_member::add_member,
         group_remove_member::remove_member,
+        thread_create::create_thread,
         voice_join::call,
+        sound_play::play_sound,
         voice_stop_ring::stop_ring,
         permissions_set::set_role_permissions,
         permissions_set_default::set_default_channel_permissions,

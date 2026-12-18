@@ -28,6 +28,10 @@ pub async fn set_default_channel_permissions(
     let data = data.into_inner();
 
     let mut channel = target.as_channel(db).await?;
+    if channel.thread().is_some() {
+        // a thread has those of its channel
+        return Err(create_error!(InvalidOperation));
+    }
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
     let permissions = calculate_channel_permissions(&mut query).await;
 

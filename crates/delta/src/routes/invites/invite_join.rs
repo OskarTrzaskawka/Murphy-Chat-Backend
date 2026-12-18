@@ -3,6 +3,8 @@ use murphy_models::v0::{self, InviteJoinResponse};
 use murphy_result::{create_error, Result};
 use rocket::{serde::json::Json, State};
 
+use crate::util::automod;
+
 /// # Join Invite
 ///
 /// Join an invite by its ID
@@ -24,6 +26,10 @@ pub async fn join(
 
     // Public servers and custom addresses use an unstored invite, so there's no use to consume
     let is_stored = db.fetch_invite(invite.code()).await.is_ok();
+
+    if let Invite::Server { server, .. } = &invite {
+        automod::check_join(db, &db.fetch_server(server).await?, &user).await?;
+    }
 
     if is_stored && db.consume_invite_use(invite.code()).await?.is_none() {
         return Err(create_error!(NotFound));

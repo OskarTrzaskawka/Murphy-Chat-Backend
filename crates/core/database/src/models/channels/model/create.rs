@@ -11,7 +11,8 @@ impl Channel {
         update_server: bool,
     ) -> Result<Channel> {
         let max = server.limits().await.server_channels;
-        if server.channels.len() > max {
+        let threads = db.count_threads(&server.id).await?;
+        if server.channels.len().saturating_sub(threads) > max {
             return Err(create_error!(TooManyChannels { max }));
         };
 
@@ -29,6 +30,8 @@ impl Channel {
                 nsfw: data.nsfw.unwrap_or(false),
                 voice: data.voice.map(|voice| voice.into()),
                 slowmode: None,
+                forum: data.forum.unwrap_or(false),
+                thread: None,
             },
             v0::LegacyServerChannelType::Voice => Channel::TextChannel {
                 id: id.clone(),
@@ -42,6 +45,8 @@ impl Channel {
                 nsfw: data.nsfw.unwrap_or(false),
                 voice: Some(data.voice.unwrap_or_default().into()),
                 slowmode: None,
+                forum: false,
+                thread: None,
             },
         };
 

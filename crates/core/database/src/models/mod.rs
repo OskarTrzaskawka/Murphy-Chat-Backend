@@ -14,6 +14,7 @@ mod files;
 mod messages;
 mod mfa_tickets;
 mod notification_settings;
+mod planned;
 mod policy_changes;
 mod ratelimit_events;
 mod safety_reports;
@@ -42,6 +43,7 @@ pub use files::*;
 pub use messages::*;
 pub use mfa_tickets::*;
 pub use notification_settings::*;
+pub use planned::*;
 pub use policy_changes::*;
 pub use ratelimit_events::*;
 pub use safety_reports::*;
@@ -74,6 +76,7 @@ pub trait AbstractDatabase:
     + files::AbstractAttachments
     + messages::AbstractMessages
     + notification_settings::AbstractNotificationSettings
+    + planned::AbstractPlanned
     + policy_changes::AbstractPolicyChange
     + ratelimit_events::AbstractRatelimitEvents
     + safety_reports::AbstractReport

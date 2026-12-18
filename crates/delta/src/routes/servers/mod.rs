@@ -4,18 +4,21 @@ use rocket::Route;
 mod address_remove;
 mod address_set;
 mod audit_log_query;
+mod automod;
 mod ban_create;
 mod ban_list;
 mod ban_remove;
 mod channel_create;
 mod discover;
 mod emoji_list;
+mod events;
 mod invites_fetch;
 mod member_edit;
 mod member_experimental_query;
 mod member_fetch;
 mod member_fetch_all;
 mod member_remove;
+mod message_search;
 mod notifications_get;
 mod notifications_set;
 mod permissions_set;
@@ -30,9 +33,11 @@ mod server_create;
 mod server_delete;
 mod server_edit;
 mod server_fetch;
+mod sounds;
 mod tag_check;
 mod tag_remove;
 mod tag_set;
+mod welcome;
 
 pub fn routes() -> (Vec<Route>, OpenApi) {
     openapi_get_routes_spec![
@@ -65,6 +70,21 @@ pub fn routes() -> (Vec<Route>, OpenApi) {
         tag_set::set_tag,
         tag_check::check_tag,
         tag_remove::remove_tag,
+        automod::get_automod,
+        automod::set_automod,
+        events::list_events,
+        events::create_event,
+        events::edit_event,
+        events::delete_event,
+        events::join_event,
+        events::leave_event,
+        sounds::add_sound,
+        sounds::remove_sound,
+        message_search::search,
+        welcome::set_welcome,
+        welcome::remove_welcome,
+        welcome::choose_role,
+        welcome::leave_role,
         discover::discover_add::discover_add,
         discover::discover_get::discover_get,
         discover::discover_remove::discover_remove,

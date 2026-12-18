@@ -9,7 +9,7 @@ pub mod routes;
 pub mod util;
 
 use murphy_config::config;
-use murphy_database::AMQP;
+use murphy_database::{Database, AMQP};
 use murphy_ratelimits::rocket as ratelimiter;
 use rocket::{Build, Rocket};
 use rocket_cors::{AllowedOrigins, CorsOptions};
@@ -107,5 +107,12 @@ async fn rocket() -> _ {
     murphy_config::configure!(api);
 
     // Start web server
-    web().await
+    let rocket = web().await;
+
+    // Messages that are sent later and reminders
+    if let (Some(db), Some(amqp)) = (rocket.state::<Database>(), rocket.state::<AMQP>()) {
+        util::planned::start(db.clone(), amqp.clone());
+    }
+
+    rocket
 }

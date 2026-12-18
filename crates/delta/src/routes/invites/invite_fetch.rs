@@ -200,6 +200,7 @@ mod test {
                 channel_type: LegacyServerChannelType::Voice,
                 name: "Voice Channel".to_string(),
                 description: None,
+                forum: None,
                 nsfw: Some(false),
                 voice: None
             },

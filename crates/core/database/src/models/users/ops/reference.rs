@@ -2,7 +2,7 @@ use murphy_models::v0::SYSTEM_USER_ID;
 use murphy_result::Result;
 
 use crate::{Entitlement, FieldsUser, PartialUser, RelationshipStatus, User, UserTag, UserStat};
-use crate::{ReferenceDb, Relationship};
+use crate::{Channel, ReferenceDb, Relationship};
 
 use super::AbstractUsers;
 
@@ -72,13 +72,35 @@ impl AbstractUsers for ReferenceDb {
     }
 
     /// Fetch ids of channels that both users are in
-    async fn fetch_mutual_channel_ids(&self, _user_a: &str, _user_b: &str) -> Result<Vec<String>> {
-        todo!()
+    async fn fetch_mutual_channel_ids(&self, user_a: &str, user_b: &str) -> Result<Vec<String>> {
+        let channels = self.channels.lock().await;
+        Ok(channels
+            .values()
+            .filter(|channel| match channel {
+                Channel::DirectMessage { recipients, .. } | Channel::Group { recipients, .. } => {
+                    [user_a, user_b]
+                        .iter()
+                        .all(|user| recipients.iter().any(|id| id == user))
+                }
+                _ => false,
+            })
+            .map(|channel| channel.id().to_string())
+            .collect())
     }
 
     /// Fetch ids of servers that both users share
-    async fn fetch_mutual_server_ids(&self, _user_a: &str, _user_b: &str) -> Result<Vec<String>> {
-        todo!()
+    async fn fetch_mutual_server_ids(&self, user_a: &str, user_b: &str) -> Result<Vec<String>> {
+        let members = self.server_members.lock().await;
+        Ok(members
+            .keys()
+            .filter(|key| {
+                key.user == user_a
+                    && members
+                        .keys()
+                        .any(|other| other.user == user_b && other.server == key.server)
+            })
+            .map(|key| key.server.clone())
+            .collect())
     }
 
     /// Update a user by their id given some data

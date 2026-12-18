@@ -34,7 +34,7 @@ impl Channel {
                 .p(server.clone())
                 .await;
 
-                Ok(())
+                self.sync_threads(db).await
             }
             _ => Err(create_error!(InvalidOperation)),
         }
@@ -50,6 +50,11 @@ impl Channel {
         for field in &remove {
             self.remove_field(field);
         }
+
+        let inherited = partial.role_permissions.is_some()
+            || partial.default_permissions.is_some()
+            || partial.nsfw.is_some()
+            || remove.contains(&FieldsChannel::DefaultPermissions);
 
         self.apply_options(partial.clone());
 
@@ -67,6 +72,10 @@ impl Channel {
         }
         .p(bcast)
         .await;
+
+        if inherited {
+            self.sync_threads(db).await?;
+        }
 
         Ok(())
     }
@@ -168,6 +177,7 @@ impl Channel {
                 default_permissions,
                 role_permissions,
                 voice,
+                thread,
                 ..
             } => {
                 if let Some(v) = partial.name {
@@ -196,6 +206,10 @@ impl Channel {
 
                 if let Some(v) = partial.voice {
                     voice.replace(v);
+                }
+
+                if let Some(v) = partial.thread {
+                    thread.replace(v);
                 }
             }
         }
@@ -272,6 +286,7 @@ impl Channel {
                 nsfw,
                 voice,
                 slowmode,
+                thread,
                 ..
             } => {
                 if partial.name.is_some() {
@@ -310,6 +325,10 @@ impl Channel {
 
                 if partial.slowmode.is_some() {
                     before.slowmode = *slowmode;
+                }
+
+                if partial.thread.is_some() {
+                    before.thread = thread.clone();
                 }
             }
         }

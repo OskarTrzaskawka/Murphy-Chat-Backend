@@ -196,6 +196,10 @@ auto_derived!(
         pub query: Option<String>,
         /// Search for pinned
         pub pinned: Option<bool>,
+        /// Any of these channels
+        pub channels: Option<Vec<String>>,
+        /// What it has to contain
+        pub has: Option<v0::MessageContains>,
     }
 
     /// Message Query

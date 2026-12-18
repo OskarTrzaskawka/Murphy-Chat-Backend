@@ -30,10 +30,6 @@ pub async fn search(
         })
     })?;
 
-    if options.query.is_some() && options.pinned.is_some() {
-        return Err(create_error!(InvalidOperation));
-    }
-
     let channel = target.as_channel(db).await?;
 
     let mut query = DatabasePermissionQuery::new(db, &user).channel(&channel);
@@ -49,6 +45,8 @@ pub async fn search(
         after,
         sort,
         include_users,
+        author,
+        has,
     } = options;
 
     Message::fetch_with_users(
@@ -58,6 +56,8 @@ pub async fn search(
                 channel: Some(channel.id().to_string()),
                 query,
                 pinned,
+                author,
+                has,
                 ..Default::default()
             },
             time_period: MessageTimePeriod::Absolute {

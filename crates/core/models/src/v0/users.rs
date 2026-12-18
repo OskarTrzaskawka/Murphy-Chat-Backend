@@ -94,6 +94,10 @@ auto_derived_partial!(
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub tag: Option<UserTag>,
 
+        /// Who may write to them, only present on ourselves
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub privacy: Option<UserPrivacy>,
+
         /// Current session user's relationship with this user
         pub relationship: RelationshipStatus,
         /// Whether this user is currently online
@@ -213,6 +217,36 @@ auto_derived!(
         pub level: u32,
     }
 
+    /// Who may send private messages to somebody without being their friend
+    #[derive(Default)]
+    pub enum MessagePrivacy {
+        /// Nobody
+        #[default]
+        Friends,
+        /// People who share a server with them
+        Mutual,
+        Everyone,
+    }
+
+    /// Who may ask somebody to be their friend
+    #[derive(Default)]
+    pub enum RequestPrivacy {
+        #[default]
+        Everyone,
+        /// People who share a server or a friend with them
+        Mutual,
+        Nobody,
+    }
+
+    /// Who may get in touch with a user
+    #[derive(Default)]
+    pub struct UserPrivacy {
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub messages: MessagePrivacy,
+        #[cfg_attr(feature = "serde", serde(default))]
+        pub requests: RequestPrivacy,
+    }
+
     /// Colours and effects of a user
     #[derive(Default)]
     pub struct UserLook {
@@ -322,6 +356,9 @@ auto_derived!(
         /// New colours and effects, needs Murphy Premium
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
         pub look: Option<UserLook>,
+        /// Who may get in touch, replaces all of the old settings
+        #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
+        pub privacy: Option<UserPrivacy>,
 
         /// Bitfield of user badges
         #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
